@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# HyprTheme launcher. Runs from the repository it lives in.
+# Prefers the system Python, where Arch's `pyside6` package is installed
+# (a pyenv/venv python usually doesn't have it).
+HERE="$(dirname "$(readlink -f "$0")")"
+export PYTHONPATH="$HERE/..${PYTHONPATH:+:$PYTHONPATH}"
+PY=/usr/bin/python3
+[ -x "$PY" ] || PY="$(command -v python3)"
+exec "$PY" -m hyprtheme "$@"

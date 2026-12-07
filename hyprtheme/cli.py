@@ -66,6 +66,12 @@ def cmd_save(a) -> int:
     return 0
 
 
+def cmd_reapply(a) -> int:
+    for name, how in _engine().reapply().items():
+        print(f"  {name:<10} {how}")
+    return 0
+
+
 def cmd_undo(a) -> int:
     res = _engine().undo()
     name = (res["theme"] or {}).get("name", "your original configs")
@@ -155,6 +161,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("name", nargs="?")
     s.set_defaults(fn=cmd_save)
     sub.add_parser("undo", help="roll configs back to before the last apply").set_defaults(fn=cmd_undo)
+    sub.add_parser("reapply", help="refresh running apps with the current theme (no file changes)"
+                   ).set_defaults(fn=cmd_reapply)
     sub.add_parser("history", help="list config snapshots").set_defaults(fn=cmd_history)
     s = sub.add_parser("restore", help="restore a snapshot id, or 'original'")
     s.add_argument("snapshot")

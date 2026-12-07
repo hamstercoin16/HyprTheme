@@ -1,0 +1,13 @@
+[Unit]
+Description=HyprTheme: re-apply the current theme to running apps at login
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+# Waits a moment for waybar / the wallpaper daemon to start.
+ExecStartPre=/usr/bin/sleep 3
+ExecStart=@BIN@ reapply
+
+[Install]
+WantedBy=graphical-session.target

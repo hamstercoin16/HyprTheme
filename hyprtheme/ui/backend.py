@@ -1,0 +1,442 @@
+"""Bridge between QML and the engine.
+
+The UI edits a *draft* theme held here. Nothing on disk changes until
+apply() — except in Live mode, where window-manager values are pushed to the
+running Hyprland through hyprctl (no files written) and reverted if the user
+leaves without applying.
+"""
+
+from __future__ import annotations
+
+import copy
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QFontDatabase
+
+from ..core import color, fonts
+from ..core.engine import Engine
+from ..core.theme import BEZIERS, WINDOW_STYLES, WORKSPACE_STYLES, normalize_theme, set_value
+
+LIVE_SECTIONS = ("appearance.", "animations.", "colors.border_active", "colors.border_inactive",
+                 "colors.accent2")
+
+
+def _path_from(url_or_path: Any) -> str:
+    if isinstance(url_or_path, QUrl):
+        return url_or_path.toLocalFile()
+    s = str(url_or_path)
+    return QUrl(s).toLocalFile() if s.startswith("file:") else s
+
+
+class Backend(QObject):
+    themeChanged = Signal()
+    themesChanged = Signal()
+    snapshotsChanged = Signal()
+    integrationsChanged = Signal()
+    stateChanged = Signal()
+    busyChanged = Signal()
+    toast = Signal(str, str)          # message, kind: info | ok | error
+    applied = Signal("QVariantList")  # integration results
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.engine = Engine()
+        current = self.engine.current_theme()
+        self._theme_id = self.engine.current_theme_id()
+        if current is None:
+            self._theme_id = "builtin:catppuccin-mocha"
+            current = self.engine.store.load(self._theme_id)
+        self._theme = current
+        self._baseline = copy.deepcopy(current)
+        self._undo: list[dict[str, Any]] = []
+        self._redo: list[dict[str, Any]] = []
+        self._last_edit = ("", 0.0)
+        self._live = False
+        self._live_dirty = False  # Hyprland shows values that are not on disk
+        self._busy = False
+        self._live_timer = QTimer(self)
+        self._live_timer.setSingleShot(True)
+        self._live_timer.setInterval(120)
+        self._live_timer.timeout.connect(self._push_live)
+        self.applied.connect(self._after_apply)
+
+    # ------------------------------------------------------------ properties
+    @Property("QVariantMap", notify=themeChanged)
+    def theme(self) -> dict[str, Any]:
+        return self._theme
+
+    @Property(str, notify=themeChanged)
+    def themeId(self) -> str:
+        return self._theme_id
+
+    @Property(bool, notify=themeChanged)
+    def dirty(self) -> bool:
+        return self._theme != self._baseline
+
+    @Property(bool, notify=themeChanged)
+    def canUndoEdit(self) -> bool:
+        return bool(self._undo)
+
+    @Property(bool, notify=themeChanged)
+    def canRedoEdit(self) -> bool:
+        return bool(self._redo)
+
+    @Property(bool, notify=stateChanged)
+    def canUndoApply(self) -> bool:
+        return self.engine.can_undo()
+
+    @Property(str, notify=stateChanged)
+    def appliedName(self) -> str:
+        t = self.engine.current_theme()
+        return t["name"] if t else ""
+
+    @Property(bool, notify=busyChanged)
+    def busy(self) -> bool:
+        return self._busy
+
+    def _get_live(self) -> bool:
+        return self._live
+
+    def _set_live(self, on: bool) -> None:
+        if on == self._live:
+            return
+        self._live = on
+        if on:
+            self._push_live()
+        else:
+            self._revert_live()
+        self.stateChanged.emit()
+
+    liveMode = Property(bool, _get_live, _set_live, notify=stateChanged)
+
+    @Property("QVariantList", notify=themesChanged)
+    def themes(self) -> list[dict[str, Any]]:
+        return self.engine.store.list()
+
+    @Property("QVariantList", notify=snapshotsChanged)
+    def snapshots(self) -> list[dict[str, Any]]:
+        out = []
+        for s in self.engine.snapshots.list():
+            s = dict(s)
+            s["when"] = time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(s["created"]))
+            s["count"] = len(s.pop("files"))
+            out.append(s)
+        return out
+
+    @Property("QVariantList", notify=integrationsChanged)
+    def integrations(self) -> list[dict[str, Any]]:
+        return self.engine.status()
+
+    @Property("QVariantList", constant=True)
+    def fontFamilies(self) -> list[str]:
+        return sorted(set(QFontDatabase.families()), key=str.lower)
+
+    @Property("QVariantList", constant=True)
+    def monoFamilies(self) -> list[str]:
+        return sorted({f for f in QFontDatabase.families() if QFontDatabase.isFixedPitch(f)}, key=str.lower)
+
+    @Property("QVariantMap", constant=True)
+    def beziers(self) -> dict[str, list[float]]:
+        return {k: list(v) for k, v in BEZIERS.items()}
+
+    @Property("QVariantList", constant=True)
+    def windowStyles(self) -> list[str]:
+        return list(WINDOW_STYLES)
+
+    @Property("QVariantList", constant=True)
+    def workspaceStyles(self) -> list[str]:
+        return list(WORKSPACE_STYLES)
+
+    @Property("QVariantList", constant=True)
+    def harmonies(self) -> list[str]:
+        return list(color.HARMONIES)
+
+    # ------------------------------------------------------------ editing
+    def _commit(self, new: dict[str, Any], path: str = "", coalesce: bool = False) -> None:
+        if new == self._theme:
+            return
+        now = time.monotonic()
+        same = coalesce and path and self._last_edit[0] == path and now - self._last_edit[1] < 0.8
+        if not same:
+            self._undo.append(copy.deepcopy(self._theme))
+            self._undo = self._undo[-200:]
+        self._last_edit = (path, now)
+        self._redo.clear()
+        self._theme = new
+        self.themeChanged.emit()
+        if self._live and (not path or path.startswith(LIVE_SECTIONS)):
+            self._live_timer.start()
+
+    @Slot(str, "QVariant")
+    def setValue(self, path: str, value: Any) -> None:
+        try:
+            self._commit(set_value(self._theme, path, value), path, coalesce=True)
+        except (KeyError, ValueError) as e:
+            self.toast.emit(f"Некорректное значение {path}: {e}", "error")
+
+    @Slot("QVariantMap")
+    def setColors(self, colors: dict[str, str]) -> None:
+        new = copy.deepcopy(self._theme)
+        new["colors"].update({k: v for k, v in colors.items() if k in new["colors"]})
+        self._commit(normalize_theme(new), "colors.")
+
+    @Slot(int, str)
+    def setTerminalColor(self, index: int, value: str) -> None:
+        new = copy.deepcopy(self._theme)
+        term = new["terminal"] or color.terminal_palette(new["colors"])
+        term[index] = value
+        new["terminal"] = term
+        self._commit(normalize_theme(new), f"terminal.{index}", coalesce=True)
+
+    @Slot(bool)
+    def setTerminalAuto(self, auto: bool) -> None:
+        new = copy.deepcopy(self._theme)
+        new["terminal"] = [] if auto else color.terminal_palette(new["colors"])
+        self._commit(normalize_theme(new), "terminal")
+
+    @Slot(result="QVariantList")
+    def terminalColors(self) -> list[str]:
+        return self._theme["terminal"] or color.terminal_palette(self._theme["colors"])
+
+    @Slot()
+    def undoEdit(self) -> None:
+        if self._undo:
+            self._redo.append(self._theme)
+            self._theme = self._undo.pop()
+            self._last_edit = ("", 0.0)
+            self.themeChanged.emit()
+            if self._live:
+                self._live_timer.start()
+
+    @Slot()
+    def redoEdit(self) -> None:
+        if self._redo:
+            self._undo.append(self._theme)
+            self._theme = self._redo.pop()
+            self.themeChanged.emit()
+            if self._live:
+                self._live_timer.start()
+
+    @Slot()
+    def resetEdits(self) -> None:
+        self._commit(copy.deepcopy(self._baseline))
+
+    # ------------------------------------------------------------ colors
+    @Slot(str, result="QVariantMap")
+    def colorInfo(self, value: str) -> dict[str, Any]:
+        if not color.is_color(value):
+            return {}
+        h, s, l = color.to_hsl(value)
+        r, g, b = color.to_rgb(value)
+        return {"hex": color.normalize(value), "r": r, "g": g, "b": b,
+                "h": round(h), "s": round(s), "l": round(l)}
+
+    @Slot(float, float, float, result=str)
+    def fromRgb(self, r: float, g: float, b: float) -> str:
+        return color.from_rgb(r, g, b)
+
+    @Slot(float, float, float, result=str)
+    def fromHsl(self, h: float, s: float, l: float) -> str:
+        return color.from_hsl(h, s, l)
+
+    @Slot(str, result=bool)
+    def isColor(self, value: str) -> bool:
+        return color.is_color(value)
+
+    @Slot(str, str, result="QVariantList")
+    def harmony(self, base: str, mode: str) -> list[str]:
+        try:
+            return color.harmony(base, mode)
+        except ValueError:
+            return []
+
+    @Slot(str, str, bool)
+    def generateScheme(self, accent: str, mode: str, dark: bool) -> None:
+        new = copy.deepcopy(self._theme)
+        new["colors"] = color.scheme_from_accent(accent, mode, dark)
+        new["dark"] = dark
+        new["terminal"] = []
+        self._commit(normalize_theme(new), "colors.")
+        self.toast.emit("Схема сгенерирована", "ok")
+
+    @Slot(str, str, result=float)
+    def contrast(self, a: str, b: str) -> float:
+        try:
+            return round(color.contrast(a, b), 1)
+        except ValueError:
+            return 0.0
+
+    @Slot(str, result=bool)
+    def fontInstalled(self, family: str) -> bool:
+        return fonts.is_installed(family)
+
+    @Slot(str, bool, result=str)
+    def fontFallback(self, family: str, mono: bool) -> str:
+        return fonts.resolve(family, fonts.MONO_FALLBACKS if mono else fonts.UI_FALLBACKS)
+
+    # ------------------------------------------------------------ themes
+    @Slot(str)
+    def loadTheme(self, theme_id: str) -> None:
+        try:
+            t = self.engine.store.load(theme_id)
+        except Exception as e:
+            self.toast.emit(str(e), "error")
+            return
+        self._theme_id = theme_id
+        self._commit(t)
+        self._baseline = copy.deepcopy(t)
+        self.themeChanged.emit()
+        self.toast.emit(f"Загружена тема «{t['name']}»", "info")
+
+    @Slot(str, result=str)
+    def saveTheme(self, name: str) -> str:
+        """Save the draft. Empty name: overwrite the current user theme, or
+        create "Тема N" when the current one is a preset."""
+        try:
+            overwrite = self._theme_id if self._theme_id.startswith("user:") and not name.strip() else None
+            tid = self.engine.store.save(self._theme, name=name or None, theme_id=overwrite)
+        except Exception as e:
+            self.toast.emit(f"Не удалось сохранить: {e}", "error")
+            return ""
+        saved = self.engine.store.load(tid)
+        self._theme_id = tid
+        self._theme = saved
+        self._baseline = copy.deepcopy(saved)
+        self.themeChanged.emit()
+        self.themesChanged.emit()
+        self.toast.emit(f"Сохранено: «{saved['name']}»", "ok")
+        return tid
+
+    @Slot(result=str)
+    def nextAutoName(self) -> str:
+        return self.engine.store.next_auto_name()
+
+    @Slot(str)
+    def duplicateTheme(self, theme_id: str) -> None:
+        self._store_op(lambda: self.engine.store.duplicate(theme_id), "Тема продублирована")
+
+    @Slot(str, str)
+    def renameTheme(self, theme_id: str, name: str) -> None:
+        self._store_op(lambda: self.engine.store.rename(theme_id, name), "Переименовано")
+        if theme_id == self._theme_id:
+            self._theme = set_value(self._theme, "name", name)
+            self._baseline = set_value(self._baseline, "name", name)
+            self.themeChanged.emit()
+
+    @Slot(str)
+    def deleteTheme(self, theme_id: str) -> None:
+        self._store_op(lambda: self.engine.store.delete(theme_id), "Тема удалена")
+
+    @Slot(str, "QVariant")
+    def exportTheme(self, theme_id: str, dest: Any) -> None:
+        self._store_op(lambda: self.engine.store.export(theme_id, _path_from(dest)), "Тема экспортирована")
+
+    @Slot("QVariant")
+    def importTheme(self, src: Any) -> None:
+        def op() -> None:
+            tid = self.engine.store.import_file(_path_from(src))
+            self.loadTheme(tid)
+        self._store_op(op, "Тема импортирована")
+
+    def _store_op(self, fn, ok_msg: str) -> None:
+        try:
+            fn()
+        except Exception as e:
+            self.toast.emit(str(e), "error")
+            return
+        self.themesChanged.emit()
+        self.toast.emit(ok_msg, "ok")
+
+    @Slot("QVariant")
+    def setWallpaper(self, src: Any) -> None:
+        self.setValue("wallpaper.path", _path_from(src))
+
+    # ------------------------------------------------------------ system
+    def _set_busy(self, on: bool) -> None:
+        self._busy = on
+        self.busyChanged.emit()
+
+    @Slot()
+    def apply(self) -> None:
+        if self._busy:
+            return
+        self._set_busy(True)
+        theme, tid = copy.deepcopy(self._theme), self._theme_id
+
+        def work() -> None:
+            try:
+                res = self.engine.apply(theme, tid)
+                self.applied.emit(res["results"])
+            except Exception as e:
+                self.applied.emit([{"name": "engine", "error": str(e), "applied": False, "skipped": ""}])
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _after_apply(self, results: list[dict[str, Any]]) -> None:
+        self._set_busy(False)
+        self._live_dirty = False
+        errors = [r for r in results if r.get("error")]
+        done = [r["name"] for r in results if r.get("applied")]
+        if errors:
+            self.toast.emit("Ошибки: " + "; ".join(f"{r['name']}: {r['error']}" for r in errors), "error")
+        else:
+            self.toast.emit(f"Тема применена ({', '.join(done)})", "ok")
+        self._baseline = copy.deepcopy(self._theme)
+        self.themeChanged.emit()
+        self.stateChanged.emit()
+        self.snapshotsChanged.emit()
+
+    def _push_live(self) -> None:
+        if self._live and self.engine.live_preview(self._theme):
+            self._live_dirty = True
+
+    def _revert_live(self) -> None:
+        if self._live_dirty:
+            self.engine.refresh_hyprland()
+            self._live_dirty = False
+
+    def _system_op(self, fn, ok: str) -> None:
+        try:
+            res = fn()
+        except Exception as e:
+            self.toast.emit(str(e), "error")
+            return
+        self._live_dirty = False
+        if res.get("theme"):
+            self._theme = normalize_theme(res["theme"])
+            self._baseline = copy.deepcopy(self._theme)
+            self.themeChanged.emit()
+        self.stateChanged.emit()
+        self.snapshotsChanged.emit()
+        self.toast.emit(ok, "ok")
+
+    @Slot()
+    def undoApply(self) -> None:
+        self._system_op(self.engine.undo, "Конфиги откатены к предыдущей версии")
+
+    @Slot(str)
+    def restoreSnapshot(self, sid: str) -> None:
+        self._system_op(lambda: self.engine.restore(sid), f"Восстановлен снимок {sid}")
+
+    @Slot()
+    def restoreOriginal(self) -> None:
+        self._system_op(self.engine.restore_original, "Исходные конфиги восстановлены")
+
+    @Slot(str, bool)
+    def setIntegrationEnabled(self, name: str, on: bool) -> None:
+        self.engine.set_enabled(name, on)
+        self.integrationsChanged.emit()
+
+    @Slot()
+    def shutdown(self) -> None:
+        """Window closing: drop un-applied live changes."""
+        self._live = False
+        self._revert_live()
+
+    @Slot(str, result=bool)
+    def fileExists(self, p: str) -> bool:
+        return bool(p) and Path(p).expanduser().is_file()

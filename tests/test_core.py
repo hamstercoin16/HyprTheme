@@ -188,6 +188,18 @@ class EngineTests(Sandbox):
         self.assertEqual(self.cfg("alacritty/alacritty.toml").read_text(), user)
 
 
+class ReapplyTests(Sandbox):
+    def test_reapply_writes_nothing(self):
+        self.engine.apply(self.engine.store.load("builtin:nord"))
+        root = self.tmp / ".config"
+        before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        n = len(self.engine.snapshots.list())
+        out = self.engine.reapply()
+        self.assertIn("hyprland", out)
+        self.assertEqual({p: p.read_bytes() for p in root.rglob("*") if p.is_file()}, before)
+        self.assertEqual(len(self.engine.snapshots.list()), n)
+
+
 class CliTests(Sandbox):
     def test_cli_flow(self):
         import contextlib

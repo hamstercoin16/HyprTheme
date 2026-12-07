@@ -101,6 +101,23 @@ class Engine:
         _save_state(st)
         return {"snapshot": sid, "results": [r.as_dict() for r in results]}
 
+    def reapply(self) -> dict[str, str]:
+        """Push the current theme into running apps again (login, after a
+        crash) without writing any file or taking a snapshot."""
+        theme = self.current_theme()
+        if theme is None:
+            raise EngineError("no theme applied yet")
+        resolved = fonts.resolve_theme(theme)
+        out = {}
+        for i in self._selected(None):
+            if not i.available():
+                continue
+            try:
+                out[i.name] = i.reload(resolved) or "ok"
+            except Exception as e:
+                out[i.name] = f"failed: {e}"
+        return out
+
     def live_preview(self, theme: dict[str, Any]) -> bool:
         """Push window-manager values to the running Hyprland without
         writing files. Revert with refresh_hyprland()."""

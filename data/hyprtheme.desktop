@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=HyprTheme
+GenericName=Theme Editor
+Comment=Visual theme editor for Hyprland
+Comment[ru]=Визуальный редактор оформления для Hyprland
+Exec=@BIN@
+Icon=hyprtheme
+Terminal=false
+Categories=Settings;DesktopSettings;Qt;
+Keywords=theme;hyprland;waybar;gtk;colors;
+StartupWMClass=hyprtheme
