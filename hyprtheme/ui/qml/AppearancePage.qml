@@ -84,7 +84,7 @@ Page {
 
     GlassCard {
         title: "Обои"
-        subtitle: "Ставятся через awww / swww / hyprpaper — что найдётся в системе."
+        subtitle: "Обои этой темы. Галерея и смена в один клик — в разделе «Обои»."
         RowLayout {
             Layout.fillWidth: true
             spacing: 10

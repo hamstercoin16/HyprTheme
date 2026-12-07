@@ -18,7 +18,7 @@ ApplicationWindow {
     property int pageIndex: 0
 
     readonly property var navItems: [
-        ["◐", "Color Studio"], ["Aa", "Typography"], ["▢", "Appearance"], ["≋", "Animations"],
+        ["◐", "Color Studio"], ["Aa", "Typography"], ["▢", "Appearance"], ["▦", "Обои"], ["≋", "Animations"],
         ["★", "Presets"], ["⧉", "Интеграции"], ["↺", "История"]
     ]
 
@@ -245,6 +245,7 @@ ApplicationWindow {
                     ColorPage {}
                     TypographyPage {}
                     AppearancePage {}
+                    WallpapersPage {}
                     AnimationsPage {}
                     PresetsPage { onSaveRequested: saveDialog.open() }
                     IntegrationsPage {}
@@ -304,7 +305,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Ctrl+Return", "Ctrl+Enter"]; onActivated: backend.apply() }
     Shortcut { sequences: ["Ctrl+Shift+S"]; onActivated: saveDialog.open() }
     Repeater {
-        model: 7
+        model: win.navItems.length
         Item { Shortcut { sequence: "Ctrl+" + (index + 1); onActivated: win.pageIndex = index } }
     }
 

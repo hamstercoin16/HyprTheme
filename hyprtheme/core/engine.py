@@ -11,12 +11,13 @@ UI and CLI talk to the engine only; they never touch config files.
 from __future__ import annotations
 
 import json
+import random
 from pathlib import Path
 from typing import Any, Iterable
 
 from .. import paths
 from ..integrations import Integration, all_integrations
-from . import fonts
+from . import fonts, wallpapers
 from .snapshots import SnapshotManager
 from .store import ThemeStore
 from .theme import normalize_theme
@@ -96,6 +97,8 @@ class Engine:
         results = [i.apply(resolved) for i in targets]
         st["theme"] = theme
         st["theme_id"] = theme_id
+        if theme["wallpaper"]["path"]:
+            st["wallpaper"] = theme["wallpaper"]["path"]
         st.setdefault("undo", []).append(sid)
         st["undo"] = st["undo"][-50:]
         _save_state(st)
@@ -130,6 +133,89 @@ class Engine:
         for i in self.integrations:
             if i.name == "hyprland" and i.available():
                 i.refresh(None)
+
+    # ------------------------------------------------------------ wallpapers
+    def _wallpaper_integration(self):
+        for i in self.integrations:
+            if i.name == "wallpaper":
+                return i
+        raise EngineError("wallpaper integration missing")
+
+    def wallpaper_backend(self) -> str:
+        return self._wallpaper_integration().backend()  # type: ignore[attr-defined]
+
+    def wallpaper_dirs(self) -> list[str]:
+        saved = self.state.get("wallpaper_dirs")
+        return list(saved) if isinstance(saved, list) else wallpapers.default_dirs()
+
+    def set_wallpaper_dirs(self, dirs: list[str]) -> list[str]:
+        clean: list[str] = []
+        for d in dirs:
+            d = str(Path(d).expanduser())
+            if d and d not in clean:
+                clean.append(d)
+        st = self.state
+        st["wallpaper_dirs"] = clean
+        _save_state(st)
+        return clean
+
+    def add_wallpaper_dir(self, d: str) -> list[str]:
+        if not Path(d).expanduser().is_dir():
+            raise EngineError(f"not a folder: {d}")
+        return self.set_wallpaper_dirs(self.wallpaper_dirs() + [d])
+
+    def remove_wallpaper_dir(self, d: str) -> list[str]:
+        return self.set_wallpaper_dirs([x for x in self.wallpaper_dirs() if x != d])
+
+    def list_wallpapers(self) -> list[dict[str, Any]]:
+        return wallpapers.scan(self.wallpaper_dirs())
+
+    def current_wallpaper(self) -> str:
+        """What is on the desktop: asked from the daemon when it can tell,
+        else the last image HyprTheme set."""
+        cur = self._wallpaper_integration().query()  # type: ignore[attr-defined]
+        if not cur:
+            cur = self.state.get("wallpaper") or ""
+        if not cur:
+            t = self.current_theme()
+            cur = t["wallpaper"]["path"] if t else ""
+        return cur
+
+    def set_wallpaper(self, path: str, transition: str | None = None) -> str:
+        """Put *path* on the desktop now, without a snapshot or config write.
+
+        The applied theme remembers it, so `reapply` (the login service)
+        brings it back after a restart.
+        """
+        p = Path(path).expanduser()
+        if not p.is_file():
+            raise EngineError(f"file not found: {path}")
+        if not wallpapers.is_image(p):
+            raise EngineError(f"not an image: {path}")
+        st = self.state
+        theme = st.get("theme")
+        if transition is None:
+            transition = normalize_theme(theme)["wallpaper"]["transition"] if theme else "grow"
+        try:
+            how = self._wallpaper_integration().set_image(str(p), transition)  # type: ignore[attr-defined]
+        except RuntimeError as e:
+            raise EngineError(str(e)) from e
+        st = self.state
+        st["wallpaper"] = str(p)
+        if st.get("theme"):
+            st["theme"].setdefault("wallpaper", {})["path"] = str(p)
+        _save_state(st)
+        return how
+
+    def random_wallpaper(self, transition: str | None = None) -> str:
+        cur = self.current_wallpaper()
+        pool = [w["path"] for w in self.list_wallpapers() if w["path"] != cur]
+        if not pool:
+            raise EngineError("no wallpapers found: add a folder with images "
+                              "(hyprtheme wallpaper dirs add <folder>)")
+        pick = random.choice(pool)
+        self.set_wallpaper(pick, transition)
+        return pick
 
     # ------------------------------------------------------------ rollback
     def can_undo(self) -> bool:

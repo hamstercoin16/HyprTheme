@@ -139,6 +139,45 @@ def cmd_toggle(a) -> int:
     return 0
 
 
+def cmd_wallpaper(a) -> int:
+    e = _engine()
+    act = a.action or "show"
+    if act == "show":
+        cur = e.current_wallpaper()
+        print(cur or "No wallpaper set by HyprTheme yet.")
+        return 0 if cur else 1
+    if act == "set":
+        how = e.set_wallpaper(a.file, a.transition)
+        print(f"Wallpaper set via {how}: {a.file}")
+        return 0
+    if act == "random":
+        while True:
+            print(f"Wallpaper: {e.random_wallpaper(a.transition)}", flush=True)
+            if not a.every:
+                return 0
+            time.sleep(max(a.every, 0.1) * 60)
+    if act == "list":
+        cur = e.current_wallpaper()
+        for w in e.list_wallpapers():
+            print(("* " if w["path"] == cur else "  ") + w["path"])
+        return 0
+    if act == "dirs":
+        from .core import wallpapers
+        if a.op in ("add", "remove") and not a.dir:
+            print(f"usage: hyprtheme wallpaper dirs {a.op} <folder>", file=sys.stderr)
+            return 2
+        if a.op == "add":
+            e.add_wallpaper_dir(a.dir)
+        elif a.op == "remove":
+            e.remove_wallpaper_dir(a.dir)
+        elif a.op == "reset":
+            e.set_wallpaper_dirs(wallpapers.default_dirs())
+        for d in e.wallpaper_dirs():
+            print(d)
+        return 0
+    return 2
+
+
 def cmd_gui(a) -> int:
     from .ui.app import run
     return run()
@@ -178,6 +217,20 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("theme")
     s.set_defaults(fn=cmd_delete)
     sub.add_parser("doctor", help="show detected apps and integrations").set_defaults(fn=cmd_doctor)
+    w = sub.add_parser("wallpaper", help="change the desktop wallpaper right now")
+    w.set_defaults(fn=cmd_wallpaper, action=None)
+    wsub = w.add_subparsers(dest="action")
+    s = wsub.add_parser("set", help="set an image as wallpaper")
+    s.add_argument("file")
+    s.add_argument("--transition", help="awww/swww transition: grow, wipe, fade, wave, outer, simple…")
+    s = wsub.add_parser("random", help="random image from the wallpaper folders")
+    s.add_argument("--every", type=float, metavar="MIN",
+                   help="keep running and change it every MIN minutes (slideshow)")
+    s.add_argument("--transition")
+    wsub.add_parser("list", help="images found in the wallpaper folders")
+    s = wsub.add_parser("dirs", help="show or change the wallpaper folders")
+    s.add_argument("op", nargs="?", choices=["add", "remove", "reset"])
+    s.add_argument("dir", nargs="?")
     for name in ("enable", "disable"):
         s = sub.add_parser(name, help=f"{name} an integration")
         s.add_argument("integration")

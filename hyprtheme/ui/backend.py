@@ -41,6 +41,8 @@ class Backend(QObject):
     busyChanged = Signal()
     toast = Signal(str, str)          # message, kind: info | ok | error
     applied = Signal("QVariantList")  # integration results
+    wallpapersChanged = Signal()
+    _wallpaperDone = Signal(str, str)  # path, error ("" = ok); from a worker thread
 
     def __init__(self) -> None:
         super().__init__()
@@ -63,6 +65,10 @@ class Backend(QObject):
         self._live_timer.setInterval(120)
         self._live_timer.timeout.connect(self._push_live)
         self.applied.connect(self._after_apply)
+        self._wallpapers: list[dict[str, Any]] = []
+        self._wp_busy = False
+        self._current_wp = ""
+        self._wallpaperDone.connect(self._after_wallpaper)
 
     # ------------------------------------------------------------ properties
     @Property("QVariantMap", notify=themeChanged)
@@ -354,6 +360,83 @@ class Backend(QObject):
     @Slot("QVariant")
     def setWallpaper(self, src: Any) -> None:
         self.setValue("wallpaper.path", _path_from(src))
+
+    # ------------------------------------------------------------ wallpapers
+    @Property("QVariantList", notify=wallpapersChanged)
+    def wallpapers(self) -> list[dict[str, Any]]:
+        return self._wallpapers
+
+    @Property("QVariantList", notify=wallpapersChanged)
+    def wallpaperDirs(self) -> list[str]:
+        return self.engine.wallpaper_dirs()
+
+    @Property(str, notify=wallpapersChanged)
+    def currentWallpaper(self) -> str:
+        return self._current_wp
+
+    @Property(str, notify=wallpapersChanged)
+    def wallpaperBackend(self) -> str:
+        return self.engine.wallpaper_backend()
+
+    @Property(bool, notify=wallpapersChanged)
+    def wallpaperBusy(self) -> bool:
+        return self._wp_busy
+
+    @Slot()
+    def refreshWallpapers(self) -> None:
+        self._wallpapers = self.engine.list_wallpapers()
+        self._current_wp = self.engine.current_wallpaper()
+        self.wallpapersChanged.emit()
+
+    @Slot("QVariant")
+    def addWallpaperDir(self, src: Any) -> None:
+        try:
+            self.engine.add_wallpaper_dir(_path_from(src))
+        except Exception as e:
+            self.toast.emit(str(e), "error")
+            return
+        self.refreshWallpapers()
+
+    @Slot(str)
+    def removeWallpaperDir(self, d: str) -> None:
+        self.engine.remove_wallpaper_dir(d)
+        self.refreshWallpapers()
+
+    @Slot("QVariant")
+    def applyWallpaper(self, src: Any) -> None:
+        """Put an image on the desktop right now (no snapshot, no config
+        write) and use it as the draft theme's wallpaper."""
+        self._run_wallpaper(lambda: self.engine.set_wallpaper(
+            _path_from(src), self._theme["wallpaper"]["transition"]))
+
+    @Slot()
+    def randomWallpaper(self) -> None:
+        self._run_wallpaper(lambda: self.engine.random_wallpaper(self._theme["wallpaper"]["transition"]))
+
+    def _run_wallpaper(self, fn) -> None:
+        if self._wp_busy:
+            return
+        self._wp_busy = True
+        self.wallpapersChanged.emit()
+
+        def work() -> None:
+            try:
+                fn()
+                self._wallpaperDone.emit(self.engine.current_wallpaper(), "")
+            except Exception as e:
+                self._wallpaperDone.emit("", str(e))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _after_wallpaper(self, path: str, error: str) -> None:
+        self._wp_busy = False
+        if error:
+            self.toast.emit(f"Обои: {error}", "error")
+        else:
+            self._current_wp = path
+            self.setValue("wallpaper.path", path)
+            self.toast.emit(f"Обои: {Path(path).name}", "ok")
+        self.wallpapersChanged.emit()
 
     # ------------------------------------------------------------ system
     def _set_busy(self, on: bool) -> None:

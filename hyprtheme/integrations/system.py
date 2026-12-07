@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
+import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
 from .. import paths
-from .base import Integration, run, which, write_block, write_text
+from .base import Integration, live_enabled, process_running, run, which, write_block, write_text
 
 # ---------------------------------------------------------------- GTK
 
@@ -243,10 +245,41 @@ class Wallpaper(Integration):
         return [str(p)] if write_block(p, f"preload = {wp}\nwallpaper = ,{wp}") else []
 
     def reload(self, theme: dict[str, Any]) -> str:
-        wp = str(Path(theme["wallpaper"]["path"]).expanduser())
+        if not theme["wallpaper"]["path"]:
+            return "no wallpaper in theme"
+        return self.set_image(theme["wallpaper"]["path"], theme["wallpaper"]["transition"])
+
+    def _ensure_daemon(self, b: str) -> None:
+        """awww/swww need their daemon; start it if the session has none."""
+        if not live_enabled() or process_running(f"{b}-daemon") or not which(f"{b}-daemon"):
+            return
+        subprocess.Popen([f"{b}-daemon"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        for _ in range(20):  # wait up to ~2 s for its socket
+            time.sleep(0.1)
+            if run([b, "query"])[0]:
+                return
+
+    def query(self) -> str:
+        """Image the daemon is showing now ("" if unknown). awww/swww only."""
         b = self.backend()
+        if b not in ("awww", "swww") or not live_enabled():
+            return ""
+        ok, out = run([b, "query"], timeout=2)
+        m = re.search(r"currently displaying: image: (.+)$", out, re.M) if ok else None
+        return m.group(1).strip() if m else ""
+
+    def set_image(self, path: str, transition: str = "grow") -> str:
+        """Show *path* on every monitor right now. Writes no files."""
+        wp = str(Path(path).expanduser())
+        if not Path(wp).is_file():
+            raise RuntimeError(f"file not found: {wp}")
+        b = self.backend()
+        if not b:
+            raise RuntimeError("no wallpaper daemon: install awww, swww or hyprpaper")
         if b in ("awww", "swww"):
-            ok, out = run([b, "img", wp, "--transition-type", theme["wallpaper"]["transition"],
+            self._ensure_daemon(b)
+            ok, out = run([b, "img", wp, "--transition-type", transition or "grow",
                            "--transition-duration", "1"])
         else:
             run(["hyprctl", "hyprpaper", "preload", wp])

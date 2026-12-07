@@ -234,6 +234,59 @@ class CliTests(Sandbox):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(["apply", "does-not-exist"]), 1)
 
+class WallpaperTests(Sandbox):
+    def make(self, rel: str) -> Path:
+        p = self.tmp / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"img")
+        return p
+
+    def test_scan_skips_hidden_screenshots_and_non_images(self):
+        from hyprtheme.core import wallpapers
+        a = self.make("Pictures/a.jpg")
+        b = self.make("Pictures/walls/b.webp")
+        self.make("Pictures/.cache/c.png")
+        self.make("Pictures/Screenshots/shot.png")
+        self.make("Pictures/notes.txt")
+        found = {w["path"] for w in wallpapers.scan([str(self.tmp / "Pictures")])}
+        self.assertEqual(found, {str(a), str(b)})
+        self.assertEqual(wallpapers.default_dirs(), [str(self.tmp / "Pictures")])
+
+    def test_dirs_set_and_random_writes_no_config(self):
+        a = self.make("walls/a.png")
+        b = self.make("walls/b.png")
+        e = self.engine
+        e.set_wallpaper_dirs([str(self.tmp / "walls")])
+        self.assertEqual(len(e.list_wallpapers()), 2)
+        before = sorted(p for p in self.tmp.rglob("*") if p.is_file() and "hyprtheme" not in str(p))
+        e.set_wallpaper(str(a))
+        self.assertEqual(e.current_wallpaper(), str(a))
+        self.assertEqual(e.random_wallpaper(), str(b))  # never the current one
+        self.assertEqual(e.current_wallpaper(), str(b))
+        after = sorted(p for p in self.tmp.rglob("*") if p.is_file() and "hyprtheme" not in str(p))
+        self.assertEqual(before, after)
+        self.assertEqual(e.snapshots.list(), [])
+
+    def test_set_wallpaper_updates_applied_theme(self):
+        from hyprtheme.core.engine import EngineError
+        a = self.make("walls/a.png")
+        e = self.engine
+        e.apply(e.store.load("builtin:nord"), "builtin:nord")
+        e.set_wallpaper(str(a))
+        self.assertEqual(e.current_theme()["wallpaper"]["path"], str(a))
+        with self.assertRaises(EngineError):
+            e.set_wallpaper(str(self.tmp / "missing.png"))
+        with self.assertRaises(EngineError):
+            e.set_wallpaper(str(self.make("walls/readme.txt")))
+
+    def test_cli(self):
+        from hyprtheme.cli import main
+        self.make("walls/a.png")
+        self.assertEqual(main(["wallpaper", "dirs", "add", str(self.tmp / "walls")]), 0)
+        self.assertEqual(main(["wallpaper", "random"]), 0)
+        self.assertEqual(main(["wallpaper"]), 0)
+        self.assertEqual(main(["wallpaper", "dirs", "add"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
