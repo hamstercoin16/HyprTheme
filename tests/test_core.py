@@ -1,0 +1,211 @@
+"""Core tests. Run: python3 -m unittest discover -s tests
+
+Every test runs against a throwaway HOME with live updates disabled, so the
+real configs and the running session are never touched.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+USER_LUA = 'hl.config({ general = { border_size = 2 } })\nhl.bind("SUPER + Q", hl.dsp.exec_cmd("kitty"))\n'
+USER_WAYBAR = "* { font-size: 13px; }\nwindow#waybar { background: transparent; }\n"
+USER_KITTY = "font_family DejaVu Sans Mono\nbackground_opacity 0.9\n"
+USER_GTK = "[Settings]\ngtk-cursor-theme-name=Reisen\ngtk-cursor-theme-size=24\n"
+
+
+class Sandbox(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="hyprtheme-test-"))
+        self.env = mock.patch.dict(os.environ, {
+            "HOME": str(self.tmp), "XDG_CONFIG_HOME": str(self.tmp / ".config"),
+            "XDG_DATA_HOME": str(self.tmp / ".local/share"), "HYPRTHEME_NO_LIVE": "1",
+        })
+        self.env.start()
+        cfg = self.tmp / ".config"
+        for rel, text in {"hypr/hyprland.lua": USER_LUA, "waybar/style.css": USER_WAYBAR,
+                          "kitty/kitty.conf": USER_KITTY, "gtk-3.0/settings.ini": USER_GTK}.items():
+            (cfg / rel).parent.mkdir(parents=True, exist_ok=True)
+            (cfg / rel).write_text(text)
+        # Pretend every app is installed so all integrations run.
+        self.which = mock.patch("hyprtheme.integrations.base.which", lambda c: f"/usr/bin/{c}")
+        self.which2 = mock.patch("hyprtheme.integrations.system.which", lambda c: f"/usr/bin/{c}")
+        self.which.start()
+        self.which2.start()
+        from hyprtheme.core.engine import Engine
+        self.engine = Engine()
+
+    def tearDown(self) -> None:
+        self.which.stop()
+        self.which2.stop()
+        self.env.stop()
+        shutil.rmtree(self.tmp)
+
+    def cfg(self, rel: str) -> Path:
+        return self.tmp / ".config" / rel
+
+
+class ColorTests(unittest.TestCase):
+    def test_roundtrip(self):
+        from hyprtheme.core import color
+        self.assertEqual(color.normalize("#ABC"), "#aabbcc")
+        for c in ("#88c0d0", "#1e1e2e", "#ff0000"):
+            h, s, l = color.to_hsl(c)
+            back = color.from_hsl(h, s, l)
+            self.assertTrue(all(abs(x - y) <= 1 for x, y in zip(color.to_rgb(c), color.to_rgb(back))))
+
+    def test_harmony_and_scheme(self):
+        from hyprtheme.core import color
+        for mode in color.HARMONIES:
+            self.assertTrue(all(color.is_color(c) for c in color.harmony("#7aa2f7", mode)))
+        s = color.scheme_from_accent("#7aa2f7")
+        self.assertGreater(color.contrast(s["text"], s["background"]), 7)
+        self.assertEqual(len(color.terminal_palette(s)), 16)
+
+
+class ThemeTests(Sandbox):
+    def test_normalize_clamps_and_fills(self):
+        from hyprtheme.core.theme import normalize_theme
+        t = normalize_theme({"name": "x", "appearance": {"rounding": 999, "blur_enabled": "no"},
+                             "animations": {"bezier": "nope"}, "colors": {"accent": "f00"}, "junk": 1})
+        self.assertEqual(t["appearance"]["rounding"], 40)
+        self.assertFalse(t["appearance"]["blur_enabled"])
+        self.assertEqual(t["animations"]["bezier"], "smooth")
+        self.assertEqual(t["colors"]["accent"], "#ff0000")
+        self.assertNotIn("junk", t)
+        self.assertEqual(t["colors"]["background"], "#1e1e2e")
+
+    def test_presets_valid(self):
+        from hyprtheme.core.store import ThemeStore
+        names = {t["name"] for t in ThemeStore().list() if t["builtin"]}
+        self.assertEqual(names, {"Nord", "Catppuccin Mocha", "Tokyo Night", "Gruvbox Dark", "Dracula", "Rosé Pine"})
+
+
+class StoreTests(Sandbox):
+    def test_auto_names_duplicate_export_import(self):
+        st = self.engine.store
+        nord = st.load(st.find("nord"))
+        a = st.save(nord)
+        b = st.save(nord)
+        self.assertEqual(st.load(a)["name"], "Тема 1")
+        self.assertEqual(st.load(b)["name"], "Тема 2")
+        d = st.duplicate(a)
+        self.assertEqual(st.load(d)["name"], "Тема 1 (копия)")
+        out = st.export(a, self.tmp)
+        imp = st.import_file(out)
+        self.assertEqual(st.load(imp)["name"], "Тема 1 (импорт)")
+        st.rename(a, "Моя")
+        self.assertEqual(st.find("моя"), a)
+        st.delete(a)
+        with self.assertRaises(Exception):
+            st.load(a)
+        with self.assertRaises(Exception):
+            st.delete("builtin:nord")
+
+
+class EngineTests(Sandbox):
+    def snapshot_of_configs(self) -> dict[str, bytes]:
+        root = self.tmp / ".config"
+        return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+    def test_apply_keeps_user_config_and_undo_restores_bytes(self):
+        before = self.snapshot_of_configs()
+        theme = self.engine.store.load("builtin:nord")
+        res = self.engine.apply(theme, "builtin:nord")
+        errors = [r for r in res["results"] if r["error"]]
+        self.assertEqual(errors, [])
+
+        lua = self.cfg("hypr/hyprland.lua").read_text()
+        self.assertTrue(lua.startswith(USER_LUA))  # user's config untouched, block appended
+        self.assertIn("pcall(dofile", lua)
+        ours = self.cfg("hypr/hyprtheme.lua").read_text()
+        self.assertIn('rgba(88c0d0ff)', ours)
+        self.assertIn('hl.curve("hyprtheme"', ours)
+        self.assertIn(USER_WAYBAR, self.cfg("waybar/style.css").read_text())
+        self.assertIn("include hyprtheme.conf", self.cfg("kitty/kitty.conf").read_text())
+        self.assertIn("color15 #eceff4", self.cfg("kitty/hyprtheme.conf").read_text())
+        ini = self.cfg("gtk-3.0/settings.ini").read_text()
+        self.assertIn("gtk-cursor-theme-name=Reisen", ini)
+        self.assertIn("gtk-application-prefer-dark-theme=1", ini)
+        self.assertTrue(self.cfg("rofi/hyprtheme.rasi").exists())
+
+        # applying twice doesn't duplicate the managed block
+        self.engine.apply(self.engine.store.load("builtin:dracula"), "builtin:dracula")
+        self.assertEqual(self.cfg("hypr/hyprland.lua").read_text().count(">>> hyprtheme >>>"), 1)
+        self.assertEqual(self.engine.current_theme()["name"], "Dracula")
+
+        self.engine.undo()
+        self.assertEqual(self.engine.current_theme()["name"], "Nord")
+        self.engine.undo()
+        self.assertIsNone(self.engine.current_theme())
+        self.assertEqual(self.snapshot_of_configs(), before)  # byte-exact, created files removed
+
+    def test_restore_original_and_restore_is_undoable(self):
+        before = self.snapshot_of_configs()
+        self.engine.apply(self.engine.store.load("builtin:nord"))
+        self.engine.apply(self.engine.store.load("builtin:gruvbox-dark"))
+        after = self.snapshot_of_configs()
+        self.engine.restore_original()
+        self.assertEqual(self.snapshot_of_configs(), before)
+        # the restore made its own safety snapshot: restoring it brings Gruvbox back
+        latest = self.engine.snapshots.list()[0]
+        self.assertTrue(latest["label"].startswith("before restore"))
+        self.engine.restore(latest["id"])
+        self.assertEqual(self.snapshot_of_configs(), after)
+
+    def test_missing_app_is_skipped(self):
+        with mock.patch("hyprtheme.integrations.base.which",
+                        lambda c: None if c == "kitty" else f"/usr/bin/{c}"):
+            res = self.engine.apply(self.engine.store.load("builtin:nord"))
+        kitty = next(r for r in res["results"] if r["name"] == "kitty")
+        self.assertFalse(kitty["applied"])
+        self.assertIn("not installed", kitty["skipped"])
+        self.assertEqual(self.cfg("kitty/kitty.conf").read_text(), USER_KITTY)
+
+    def test_disabled_integration_untouched(self):
+        self.engine.set_enabled("waybar", False)
+        self.engine.apply(self.engine.store.load("builtin:nord"))
+        self.assertEqual(self.cfg("waybar/style.css").read_text(), USER_WAYBAR)
+
+    def test_conf_mode(self):
+        self.cfg("hypr/hyprland.lua").unlink()
+        self.cfg("hypr/hyprland.conf").write_text("general {\n    border_size = 1\n}\n")
+        self.engine.apply(self.engine.store.load("builtin:nord"))
+        self.assertIn("source = ", self.cfg("hypr/hyprland.conf").read_text())
+        self.assertIn("bezier = hyprtheme", self.cfg("hypr/hyprtheme.conf").read_text())
+
+    def test_alacritty_with_user_general_untouched(self):
+        self.cfg("alacritty").mkdir()
+        user = '[general]\nlive_config_reload = true\n'
+        self.cfg("alacritty/alacritty.toml").write_text(user)
+        self.engine.apply(self.engine.store.load("builtin:nord"))
+        self.assertEqual(self.cfg("alacritty/alacritty.toml").read_text(), user)
+
+
+class CliTests(Sandbox):
+    def test_cli_flow(self):
+        import contextlib
+        import io
+        from hyprtheme.cli import main
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["apply", "tokyo night"]), 0)
+            self.assertEqual(main(["save"]), 0)
+            self.assertEqual(main(["list"]), 0)
+            self.assertEqual(main(["history"]), 0)
+            self.assertEqual(main(["undo"]), 0)
+        text = out.getvalue()
+        self.assertIn("Тема 1", text)
+        self.assertIn("✓ hyprland", text)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["apply", "does-not-exist"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

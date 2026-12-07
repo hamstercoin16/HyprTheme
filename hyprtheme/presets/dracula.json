@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "name": "Dracula",
+  "author": "HyprTheme",
+  "dark": true,
+  "colors": {
+    "background": "#282a36",
+    "surface": "#343746",
+    "overlay": "#44475a",
+    "text": "#f8f8f2",
+    "subtext": "#b6b8c8",
+    "accent": "#bd93f9",
+    "accent2": "#ff79c6",
+    "border_active": "#bd93f9",
+    "border_inactive": "#44475a",
+    "urgent": "#ff5555",
+    "warning": "#f1fa8c",
+    "success": "#50fa7b"
+  },
+  "terminal": [
+    "#21222c",
+    "#ff5555",
+    "#50fa7b",
+    "#f1fa8c",
+    "#bd93f9",
+    "#ff79c6",
+    "#8be9fd",
+    "#f8f8f2",
+    "#6272a4",
+    "#ff6e6e",
+    "#69ff94",
+    "#ffffa5",
+    "#d6acff",
+    "#ff92df",
+    "#a4ffff",
+    "#ffffff"
+  ],
+  "fonts": {
+    "ui": "Inter",
+    "ui_size": 11,
+    "ui_weight": 400,
+    "mono": "JetBrainsMono Nerd Font",
+    "mono_size": 12
+  },
+  "appearance": {
+    "rounding": 12,
+    "border_size": 2,
+    "gradient_border": true,
+    "gaps_in": 5,
+    "gaps_out": 15,
+    "active_opacity": 1.0,
+    "inactive_opacity": 0.92,
+    "panel_opacity": 0.85,
+    "terminal_opacity": 0.92,
+    "blur_enabled": true,
+    "blur_size": 6,
+    "blur_passes": 2,
+    "shadow_enabled": true,
+    "shadow_range": 12,
+    "shadow_opacity": 0.45,
+    "dim_inactive": false
+  },
+  "animations": {
+    "enabled": true,
+    "speed": 1.0,
+    "bezier": "bounce",
+    "window_in": "popin",
+    "window_out": "popin",
+    "workspace": "slide",
+    "fade": true
+  },
+  "wallpaper": {
+    "path": "",
+    "transition": "grow"
+  },
+  "gtk": {
+    "theme": "",
+    "icon_theme": "",
+    "cursor_theme": "",
+    "cursor_size": 24
+  },
+  "kvantum": {
+    "theme": ""
+  }
+}
