@@ -173,6 +173,22 @@ class EngineTests(Sandbox):
         self.engine.apply(self.engine.store.load("builtin:nord"))
         self.assertEqual(self.cfg("waybar/style.css").read_text(), USER_WAYBAR)
 
+    def test_lua_gradient_border_is_a_table(self):
+        from hyprtheme.integrations.hyprland import render_lua
+        t = self.engine.store.load("builtin:tokyo-night")
+        self.assertTrue(t["appearance"]["gradient_border"])
+        lua = render_lua(t)
+        self.assertIn('active_border = { colors = { "rgba(7aa2f7ff)", "rgba(bb9af7ff)" }, angle = 45 }', lua)
+        self.assertNotIn("45deg", lua)
+        t["appearance"]["gradient_border"] = False
+        self.assertIn('active_border = "rgba(7aa2f7ff)"', render_lua(t))
+
+    def test_eval_code_has_no_leading_dashes(self):
+        from hyprtheme.integrations.hyprland import eval_code, render_lua
+        code = eval_code(render_lua(self.engine.store.load("builtin:nord")))
+        self.assertTrue(code.startswith("hl.config"))
+        self.assertNotIn("\n--", code)
+
     def test_conf_mode(self):
         self.cfg("hypr/hyprland.lua").unlink()
         self.cfg("hypr/hyprland.conf").write_text("general {\n    border_size = 1\n}\n")

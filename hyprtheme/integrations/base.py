@@ -41,7 +41,9 @@ def run(args: list[str], timeout: float = 5) -> tuple[bool, str]:
     except (OSError, subprocess.TimeoutExpired) as e:
         return False, str(e)
     out = (p.stdout + p.stderr).strip()
-    return p.returncode == 0, out
+    # hyprctl exits 0 even when the Lua it evaluated failed.
+    failed = p.returncode != 0 or out.startswith("error") or out.startswith("usage:")
+    return not failed, out
 
 
 def process_running(name: str) -> bool:
