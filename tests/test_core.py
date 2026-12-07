@@ -287,6 +287,62 @@ class WallpaperTests(Sandbox):
         self.assertEqual(main(["wallpaper"]), 0)
         self.assertEqual(main(["wallpaper", "dirs", "add"]), 2)
 
+class SnapshotDeleteTests(Sandbox):
+    def test_delete_and_clear_keep_original(self):
+        from hyprtheme.core.engine import EngineError
+        e = self.engine
+        for name in ("nord", "dracula", "gruvbox-dark"):
+            e.apply(e.store.load(f"builtin:{name}"), f"builtin:{name}")
+        snaps = e.snapshots.list()
+        self.assertEqual(len(snaps), 3)
+        original = next(s for s in snaps if s["pinned"])
+        with self.assertRaises(EngineError):
+            e.delete_snapshot(original["id"])
+        newest = snaps[0]["id"]
+        e.delete_snapshot(newest)
+        self.assertNotIn(newest, [s["id"] for s in e.snapshots.list()])
+        self.assertNotIn(newest, e.state["undo"])
+        self.assertEqual(e.clear_snapshots(), 1)
+        self.assertEqual([s["id"] for s in e.snapshots.list()], [original["id"]])
+        self.assertFalse(e.can_undo())
+        e.restore_original()  # still works
+        self.assertEqual(self.cfg("hypr/hyprland.lua").read_text(), USER_LUA)
+
+    def test_delete_many_is_all_or_nothing(self):
+        from hyprtheme.core.engine import EngineError
+        e = self.engine
+        for name in ("nord", "dracula", "gruvbox-dark", "rose-pine"):
+            e.apply(e.store.load(f"builtin:{name}"), f"builtin:{name}")
+        snaps = e.snapshots.list()
+        original = next(s["id"] for s in snaps if s["pinned"])
+        a, b = snaps[0]["id"], snaps[2]["id"]
+        with self.assertRaises(EngineError):  # pinned in the list: nothing is deleted
+            e.delete_snapshots([a, original])
+        self.assertEqual(len(e.snapshots.list()), 4)
+        self.assertEqual(e.delete_snapshots([a, b, a]), 2)
+        left = [s["id"] for s in e.snapshots.list()]
+        self.assertEqual(len(left), 2)
+        self.assertNotIn(a, left)
+        self.assertNotIn(b, left)
+        self.assertFalse({a, b} & set(e.state["undo"]))
+
+    def test_cli(self):
+        from hyprtheme.cli import main
+        e = self.engine
+        e.apply(e.store.load("builtin:nord"), "builtin:nord")
+        e.apply(e.store.load("builtin:dracula"), "builtin:dracula")
+        e.apply(e.store.load("builtin:nord"), "builtin:nord")
+        ids = [s["id"] for s in e.snapshots.list() if not s["pinned"]]
+        self.assertEqual(main(["history", "delete", ids[0]]), 0)
+        e.apply(e.store.load("builtin:dracula"), "builtin:dracula")
+        ids = [s["id"] for s in e.snapshots.list() if not s["pinned"]]
+        self.assertEqual(len(ids), 2)
+        self.assertEqual(main(["history", "delete", *ids]), 0)
+        self.assertEqual(len(e.snapshots.list()), 1)
+        self.assertEqual(main(["history", "delete"]), 2)
+        self.assertEqual(main(["history", "clear"]), 0)
+        self.assertEqual(len(e.snapshots.list()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

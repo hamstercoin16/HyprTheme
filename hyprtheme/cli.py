@@ -80,7 +80,18 @@ def cmd_undo(a) -> int:
 
 
 def cmd_history(a) -> int:
-    snaps = _engine().snapshots.list()
+    e = _engine()
+    if a.action == "delete":
+        if not a.id:
+            print("usage: hyprtheme history delete <id> [<id> …]", file=sys.stderr)
+            return 2
+        n = e.delete_snapshots(a.id)
+        print(f"Deleted {n} snapshot{'s' if n != 1 else ''}: {', '.join(a.id)}.")
+        return 0
+    if a.action == "clear":
+        print(f"Deleted {e.clear_snapshots()} snapshots (the original configs are kept).")
+        return 0
+    snaps = e.snapshots.list()
     if not snaps:
         print("No snapshots yet.")
     for s in snaps:
@@ -202,7 +213,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("undo", help="roll configs back to before the last apply").set_defaults(fn=cmd_undo)
     sub.add_parser("reapply", help="refresh running apps with the current theme (no file changes)"
                    ).set_defaults(fn=cmd_reapply)
-    sub.add_parser("history", help="list config snapshots").set_defaults(fn=cmd_history)
+    s = sub.add_parser("history", help="list config snapshots; delete one or clear them")
+    s.add_argument("action", nargs="?", choices=["delete", "clear"])
+    s.add_argument("id", nargs="*", help="snapshot ids for delete")
+    s.set_defaults(fn=cmd_history)
     s = sub.add_parser("restore", help="restore a snapshot id, or 'original'")
     s.add_argument("snapshot")
     s.set_defaults(fn=cmd_restore)

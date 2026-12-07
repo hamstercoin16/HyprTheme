@@ -253,6 +253,34 @@ class Engine:
                 live[i.name] = i.refresh(resolved)
         return {"snapshot": sid, "theme": theme, "live": live}
 
+    def delete_snapshot(self, sid: str) -> None:
+        """Delete one snapshot. The original-configs one is never deleted."""
+        self.delete_snapshots([sid])
+
+    def delete_snapshots(self, sids: Iterable[str]) -> int:
+        """Delete several snapshots. All ids are checked first, so either
+        all of them go or none. Returns how many were deleted."""
+        sids = list(dict.fromkeys(sids))
+        for sid in sids:
+            if self.snapshots.get(sid).get("pinned"):
+                raise EngineError("the original-configs snapshot cannot be deleted")
+        for sid in sids:
+            self.snapshots.delete(sid)
+        st = self.state
+        st["undo"] = [x for x in st.get("undo", []) if x not in sids]
+        _save_state(st)
+        return len(sids)
+
+    def clear_snapshots(self) -> int:
+        """Delete every snapshot except the original configs. Returns how many."""
+        gone = [s["id"] for s in self.snapshots.list() if not s["pinned"]]
+        for sid in gone:
+            self.snapshots.delete(sid)
+        st = self.state
+        st["undo"] = []
+        _save_state(st)
+        return len(gone)
+
     def restore_original(self) -> dict[str, Any]:
         pinned = [s for s in self.snapshots.list() if s["pinned"]]
         if not pinned:

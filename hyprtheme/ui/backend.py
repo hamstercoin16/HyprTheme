@@ -505,6 +505,39 @@ class Backend(QObject):
     def restoreSnapshot(self, sid: str) -> None:
         self._system_op(lambda: self.engine.restore(sid), f"Восстановлен снимок {sid}")
 
+    @Slot(str)
+    def deleteSnapshot(self, sid: str) -> None:
+        try:
+            self.engine.delete_snapshot(sid)
+        except Exception as e:
+            self.toast.emit(str(e), "error")
+            return
+        self.snapshotsChanged.emit()
+        self.stateChanged.emit()
+        self.toast.emit(f"Снимок {sid} удалён", "ok")
+
+    @Slot("QVariantList")
+    def deleteSnapshots(self, sids: list[str]) -> None:
+        try:
+            n = self.engine.delete_snapshots([str(x) for x in sids])
+        except Exception as e:
+            self.toast.emit(str(e), "error")
+            return
+        self.snapshotsChanged.emit()
+        self.stateChanged.emit()
+        self.toast.emit(f"Удалено снимков: {n}", "ok")
+
+    @Slot()
+    def clearSnapshots(self) -> None:
+        try:
+            n = self.engine.clear_snapshots()
+        except Exception as e:
+            self.toast.emit(str(e), "error")
+            return
+        self.snapshotsChanged.emit()
+        self.stateChanged.emit()
+        self.toast.emit(f"Удалено снимков: {n}", "ok")
+
     @Slot()
     def restoreOriginal(self) -> None:
         self._system_op(self.engine.restore_original, "Исходные конфиги восстановлены")

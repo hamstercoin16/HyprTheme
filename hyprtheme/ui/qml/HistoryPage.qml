@@ -8,10 +8,37 @@ Page {
 
     property string pendingId: ""
     property string pendingLabel: ""
+    readonly property int deletable: backend.snapshots.filter(function(s) { return !s.pinned }).length
+
+    // ---- multi-select
+    property bool selecting: false
+    property var selected: []       // snapshot ids; reassigned (not mutated) so bindings update
+    function isSelected(id) { return selected.indexOf(id) >= 0 }
+    function toggle(id) {
+        var s = selected.slice()
+        var i = s.indexOf(id)
+        if (i >= 0) s.splice(i, 1); else s.push(id)
+        selected = s
+    }
+    readonly property bool allSelected: deletable > 0 && selected.length === deletable
+    function selectAll() {
+        selected = allSelected ? []
+                 : backend.snapshots.filter(function(s) { return !s.pinned }).map(function(s) { return s.id })
+    }
+    function stopSelecting() { selecting = false; selected = [] }
+    Connections {
+        target: backend
+        // drop ids that no longer exist (deleted, pruned, restored)
+        function onSnapshotsChanged() {
+            var ids = backend.snapshots.map(function(s) { return s.id })
+            page.selected = page.selected.filter(function(id) { return ids.indexOf(id) >= 0 })
+            if (page.deletable === 0) page.selecting = false
+        }
+    }
 
     GlassCard {
         title: "Быстрые действия"
-        RowLayout {
+        Flow {
             Layout.fillWidth: true
             spacing: 10
             AppButton {
@@ -20,17 +47,59 @@ Page {
                 onClicked: backend.undoApply()
             }
             AppButton {
-                kind: "danger"; icon: "⟲"; text: "Вернуть исходные конфиги"
+                icon: "⟲"; text: "Вернуть исходные конфиги"
                 enabledState: backend.snapshots.length > 0
                 onClicked: originalDialog.open()
             }
-            Item { Layout.fillWidth: true }
+            AppButton {
+                kind: "danger"; icon: "🗑"; text: "Очистить снимки"
+                enabledState: page.deletable > 0
+                onClicked: clearDialog.open()
+            }
         }
     }
 
     GlassCard {
         title: "Снимки"
         subtitle: backend.snapshots.length ? backend.snapshots.length + " шт., новые сверху. Снимок хранит конфиги такими, какими они были ДО действия." : ""
+        headerRight: AppButton {
+            visible: page.deletable > 0
+            icon: page.selecting ? "✕" : "☑"
+            text: page.selecting ? "Отмена" : "Выбрать"
+            tip: page.selecting ? "" : "Выбрать несколько снимков, чтобы удалить их"
+            onClicked: page.selecting ? page.stopSelecting() : page.selecting = true
+        }
+        Rectangle { // selection toolbar
+            visible: page.selecting
+            Layout.fillWidth: true
+            implicitHeight: selBar.implicitHeight + 20
+            radius: 14
+            color: Style.alpha(Style.accent, 0.10)
+            border.color: Style.alpha(Style.accent, 0.35)
+            Flow {
+                id: selBar
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 10 }
+                spacing: 10
+                Text {
+                    height: 38
+                    verticalAlignment: Text.AlignVCenter
+                    leftPadding: 6; rightPadding: 6
+                    text: page.selected.length ? "Выбрано: " + page.selected.length : "Отметь снимки галочками"
+                    color: Style.text; font.pixelSize: 13; font.weight: Font.DemiBold
+                }
+                AppButton {
+                    icon: page.allSelected ? "☐" : "☑"
+                    text: page.allSelected ? "Снять все" : "Выбрать все"
+                    onClicked: page.selectAll()
+                }
+                AppButton {
+                    kind: "danger"; icon: "🗑"
+                    text: "Удалить выбранные" + (page.selected.length ? " (" + page.selected.length + ")" : "")
+                    enabledState: page.selected.length > 0
+                    onClicked: deleteManyDialog.open()
+                }
+            }
+        }
         Text {
             visible: backend.snapshots.length === 0
             text: "Пока ничего не применялось — твои конфиги не тронуты."
@@ -39,19 +108,46 @@ Page {
         Repeater {
             model: backend.snapshots
             Rectangle {
+                id: row
+                readonly property bool checkable: page.selecting && !modelData.pinned
+                readonly property bool checked: page.isSelected(modelData.id)
                 Layout.fillWidth: true
                 implicitHeight: 64
                 radius: 14
-                color: rm.containsMouse ? Style.glassHi : Qt.rgba(0, 0, 0, 0.18)
-                border.color: modelData.pinned ? Style.alpha(Style.accent, 0.5) : Style.stroke
-                MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true }
+                color: checked ? Style.alpha(Style.accent, 0.12) : rm.containsMouse ? Style.glassHi : Qt.rgba(0, 0, 0, 0.18)
+                border.color: checked || modelData.pinned ? Style.alpha(Style.accent, 0.5) : Style.stroke
+                opacity: page.selecting && modelData.pinned ? 0.5 : 1
+                Behavior on color { ColorAnimation { duration: Style.fast } }
+                MouseArea {
+                    id: rm
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: row.checkable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: if (row.checkable) page.toggle(modelData.id)
+                }
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 16; anchors.rightMargin: 12
                     spacing: 14
-                    Rectangle {
+                    Rectangle { // status dot, or checkbox while selecting
+                        visible: !page.selecting
                         width: 10; height: 10; radius: 5
                         color: modelData.pinned ? Style.accent : index === 0 ? Style.ok : Style.faint
+                    }
+                    Rectangle {
+                        visible: page.selecting
+                        width: 20; height: 20; radius: 6
+                        color: row.checked ? Style.accent : "transparent"
+                        border.width: row.checked ? 0 : 1.5
+                        border.color: row.checkable ? Style.strokeHi : Style.stroke
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData.pinned ? "🔒" : "✓"
+                            visible: row.checked || modelData.pinned
+                            color: Style.textOn(Style.accent)
+                            font.pixelSize: modelData.pinned ? 10 : 13
+                            font.weight: Font.Bold
+                        }
                     }
                     ColumnLayout {
                         spacing: 2
@@ -69,8 +165,17 @@ Page {
                         }
                     }
                     AppButton {
+                        visible: !page.selecting
                         text: "Откатить сюда"
                         onClicked: { page.pendingId = modelData.id; page.pendingLabel = modelData.when; restoreDialog.open() }
+                    }
+                    AppButton { // hidden (but still taking space) on the pinned row, so buttons line up
+                        visible: !page.selecting
+                        opacity: modelData.pinned ? 0 : 1
+                        enabledState: !modelData.pinned
+                        kind: "danger"; icon: "✕"
+                        tip: modelData.pinned ? "" : "Удалить снимок"
+                        onClicked: { page.pendingId = modelData.id; page.pendingLabel = modelData.when; deleteDialog.open() }
                     }
                 }
             }
@@ -83,6 +188,30 @@ Page {
         message: "Файлы вернутся к состоянию на " + page.pendingLabel + ". Текущее состояние тоже сохранится снимком — откат можно отменить."
         okText: "Откатить"
         onAccepted: backend.restoreSnapshot(page.pendingId)
+    }
+    ModalDialog {
+        id: deleteDialog
+        title: "Удалить снимок?"
+        message: "Снимок от " + page.pendingLabel + " будет удалён навсегда, откатиться к нему больше не получится. Конфиги не изменятся."
+        okText: "Удалить"
+        danger: true
+        onAccepted: backend.deleteSnapshot(page.pendingId)
+    }
+    ModalDialog {
+        id: deleteManyDialog
+        title: "Удалить выбранные снимки?"
+        message: "Снимков: " + page.selected.length + ". Они будут удалены навсегда, откатиться к ним больше не получится. Конфиги не изменятся."
+        okText: "Удалить"
+        danger: true
+        onAccepted: { backend.deleteSnapshots(page.selected); page.stopSelecting() }
+    }
+    ModalDialog {
+        id: clearDialog
+        title: "Очистить снимки?"
+        message: "Будут удалены все снимки (" + page.deletable + "), кроме исходных конфигов: к ним по-прежнему можно вернуться. Отменить последнее применение станет нельзя. Конфиги не изменятся."
+        okText: "Очистить"
+        danger: true
+        onAccepted: backend.clearSnapshots()
     }
     ModalDialog {
         id: originalDialog
