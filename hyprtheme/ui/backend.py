@@ -9,6 +9,7 @@ leaves without applying.
 from __future__ import annotations
 
 import copy
+import random
 import threading
 import time
 from pathlib import Path
@@ -45,6 +46,8 @@ class Backend(QObject):
     _wallpaperDone = Signal(str, str)  # path, error ("" = ok); from a worker thread
     _pinDone = Signal(str, str, bool)  # path, error, apply; from a worker thread
     pinBusyChanged = Signal()
+    pinterestFiltersChanged = Signal()
+    pinterestOpen = Signal(str)       # search URL for the Pinterest tab
 
     def __init__(self) -> None:
         super().__init__()
@@ -456,6 +459,36 @@ class Backend(QObject):
                 self._pinDone.emit("", str(e), apply)
 
         threading.Thread(target=work, daemon=True).start()
+
+    @Property("QVariantList", constant=True)
+    def pinterestTopics(self) -> list[dict[str, str]]:
+        return [{"key": k, "label": label} for k, label, _ in wallpapers.PIN_TOPICS]
+
+    @Property("QVariantList", notify=pinterestFiltersChanged)
+    def pinterestFilters(self) -> list[str]:
+        return self.engine.pinterest_filters()
+
+    @Slot("QVariantList")
+    def setPinterestFilters(self, keys: list[Any]) -> None:
+        self.engine.set_pinterest_filters([str(k) for k in keys])
+        self.pinterestFiltersChanged.emit()
+
+    @Property(str, notify=themeChanged)
+    def themeColorName(self) -> str:
+        """Russian name of the accent colour, as the search will use it."""
+        return wallpapers.color_word(self._theme["colors"]["accent"])[1]
+
+    @Slot("QVariantList", result=str)
+    def pinterestSearch(self, extra: list[Any]) -> str:
+        """Open a Pinterest search for wallpapers in the theme colour. The
+        topic is one of the saved filters or *extra* (the user's own, one-off
+        words), picked at random so every search shows something new."""
+        topics = self.engine.pinterest_filters() + [str(x) for x in extra if str(x).strip()]
+        topic = random.choice(topics) if topics else ""
+        query = wallpapers.pinterest_query(self._theme["colors"]["accent"], topic)
+        self.pinterestOpen.emit(wallpapers.pinterest_search_url(query))
+        self.toast.emit(f"Pinterest: ищу «{query}»", "info")
+        return query
 
     @Slot(str)
     def pinterestDownloaded(self, path: str) -> None:

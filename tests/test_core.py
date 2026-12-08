@@ -338,6 +338,34 @@ class PinterestTests(Sandbox):
         self.assertEqual(e.wallpaper_dirs(), [str(self.tmp / "Pictures"), str((self.tmp / "other").resolve())])
 
 
+class PinterestSearchTests(Sandbox):
+    def test_color_word(self):
+        from hyprtheme.core.wallpapers import color_word
+        self.assertEqual(color_word("#f5a9c8")[0], "pink")
+        self.assertEqual(color_word("#e0245e")[0], "pink")
+        self.assertEqual(color_word("#d32f2f")[0], "red")
+        self.assertEqual(color_word("#89b4fa")[0], "pastel blue")
+        self.assertEqual(color_word("#1e66f5")[0], "blue")
+        self.assertEqual(color_word("#a6e3a1")[0], "pastel green")
+        self.assertEqual(color_word("#8839ef")[0], "purple")
+        self.assertEqual(color_word("#000000")[0], "black")
+        self.assertEqual(color_word("#808080")[0], "grey")
+
+    def test_query_and_url(self):
+        from hyprtheme.core import wallpapers as w
+        self.assertEqual(w.pinterest_query("#d32f2f", "anime"), "red anime desktop wallpaper")
+        self.assertEqual(w.pinterest_query("#d32f2f", "котики"), "red котики desktop wallpaper")
+        self.assertEqual(w.pinterest_query("#d32f2f"), "red aesthetic desktop wallpaper")
+        self.assertEqual(w.pinterest_search_url("red anime"),
+                         "https://www.pinterest.com/search/pins/?q=red+anime")
+
+    def test_saved_filters(self):
+        e = self.engine
+        self.assertEqual(e.pinterest_filters(), [])
+        self.assertEqual(e.set_pinterest_filters(["nature", "bogus", "anime"]), ["anime", "nature"])
+        self.assertEqual(e.pinterest_filters(), ["anime", "nature"])
+
+
 class SnapshotDeleteTests(Sandbox):
     def test_delete_and_clear_keep_original(self):
         from hyprtheme.core.engine import EngineError

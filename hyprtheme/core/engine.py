@@ -173,6 +173,19 @@ class Engine:
                 return
         self.add_wallpaper_dir(str(target))
 
+    def pinterest_filters(self) -> list[str]:
+        saved = self.state.get("pinterest_filters")
+        known = {k for k, _, _ in wallpapers.PIN_TOPICS}
+        return [k for k in saved if k in known] if isinstance(saved, list) else []
+
+    def set_pinterest_filters(self, keys: list[str]) -> list[str]:
+        known = [k for k, _, _ in wallpapers.PIN_TOPICS]
+        clean = [k for k in known if k in keys]
+        st = self.state
+        st["pinterest_filters"] = clean
+        _save_state(st)
+        return clean
+
     def remove_wallpaper_dir(self, d: str) -> list[str]:
         return self.set_wallpaper_dirs([x for x in self.wallpaper_dirs() if x != d])
 

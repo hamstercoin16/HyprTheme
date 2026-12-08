@@ -142,3 +142,66 @@ def download_pinterest(url: str, dest: Path | None = None) -> Path:
         tmp.replace(out)
         return out
     raise ValueError(f"не удалось скачать: {last}")
+
+
+# ------------------------------------------------------------ Pinterest search
+# Topics offered as filters: key -> (label shown in the UI, search words).
+PIN_TOPICS: list[tuple[str, str, str]] = [
+    ("anime", "Аниме", "anime"),
+    ("games", "Игры", "video game"),
+    ("nature", "Природа", "nature landscape"),
+    ("space", "Космос", "space galaxy"),
+    ("city", "Город", "city night"),
+    ("minimal", "Минимализм", "minimalist"),
+    ("abstract", "Абстракция", "abstract"),
+    ("cyberpunk", "Киберпанк", "cyberpunk"),
+    ("synthwave", "Синтвейв", "synthwave retro"),
+    ("lofi", "Lo-fi", "lofi aesthetic"),
+    ("pixel", "Пиксель-арт", "pixel art"),
+    ("fantasy", "Фэнтези", "fantasy art"),
+    ("cars", "Машины", "cars jdm"),
+]
+_TOPIC_WORDS = {k: words for k, _, words in PIN_TOPICS}
+
+
+def color_word(hex_color: str) -> tuple[str, str]:
+    """Plain colour name of *hex_color* for a search: (english, russian)."""
+    from .color import to_hsl
+    h, s, l = to_hsl(hex_color)
+    if l < 12:
+        return "black", "чёрный"
+    if l > 92:
+        return "white", "белый"
+    if s < 18:
+        return ("dark grey", "тёмно-серый") if l < 40 else ("grey", "серый")
+    if h < 12 or h >= 345:
+        name = ("pink", "розовый") if l > 72 else ("red", "красный")
+    elif h < 40:
+        name = ("beige", "бежевый") if l > 75 else ("orange", "оранжевый")
+    elif h < 68:
+        name = ("yellow", "жёлтый")
+    elif h < 165:
+        name = ("green", "зелёный")
+    elif h < 200:
+        name = ("teal", "бирюзовый")
+    elif h < 255:
+        name = ("blue", "синий")
+    elif h < 290:
+        name = ("purple", "фиолетовый")
+    else:
+        name = ("pink", "розовый")
+    if l > 75 and name[0] not in ("pink", "beige"):
+        return "pastel " + name[0], "пастельный " + name[1]
+    return name
+
+
+def pinterest_query(accent: str, topic: str = "") -> str:
+    """Search text: the theme colour plus one topic (a PIN_TOPICS key or
+    the user's own words)."""
+    words = _TOPIC_WORDS.get(topic, topic.strip()) or "aesthetic"
+    return f"{color_word(accent)[0]} {words} desktop wallpaper"
+
+
+def pinterest_search_url(query: str) -> str:
+    from urllib.parse import quote_plus
+    return "https://www.pinterest.com/search/pins/?q=" + quote_plus(query)

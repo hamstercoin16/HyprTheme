@@ -26,6 +26,18 @@ ApplicationWindow {
 
     onClosing: backend.shutdown()
 
+    // "Подобрать обои" on the wallpapers page: show the search in the Pinterest
+    // tab, or in the system browser when Qt WebEngine is missing.
+    Connections {
+        target: backend
+        function onPinterestOpen(url) {
+            if (!webEngineAvailable) { Qt.openUrlExternally(url); return }
+            for (var i = 0; i < win.navItems.length; i++)
+                if (win.navItems[i][1] === "Pinterest") win.pageIndex = i
+            pinterestPage.search(url)
+        }
+    }
+
     // ------------------------------------------------------------ backdrop
     Item {
         anchors.fill: parent
@@ -248,7 +260,7 @@ ApplicationWindow {
                     TypographyPage {}
                     AppearancePage {}
                     WallpapersPage {}
-                    PinterestPage {}
+                    PinterestPage { id: pinterestPage }
                     AnimationsPage {}
                     PresetsPage { onSaveRequested: saveDialog.open() }
                     IntegrationsPage {}

@@ -145,6 +145,11 @@ Page {
                         tip: "Случайная картинка из папок ниже"
                         onClicked: backend.randomWallpaper()
                     }
+                    AppButton {
+                        icon: "✨"; text: "Подобрать обои"
+                        tip: "Найти в Pinterest обои под цвет темы и любимые темы"
+                        onClicked: pickDialog.open()
+                    }
                     AppButton { icon: "📂"; text: "Файл…"; onClicked: fileDialog.open() }
                     AppButton { icon: "⟳"; tip: "Пересканировать папки"; onClicked: backend.refreshWallpapers() }
                 }
@@ -296,6 +301,8 @@ Page {
             Item { Layout.fillWidth: true }
         }
     }
+
+    WallpaperPickDialog { id: pickDialog }
 
     FileDialog {
         id: fileDialog

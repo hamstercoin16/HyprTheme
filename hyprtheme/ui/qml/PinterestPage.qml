@@ -10,6 +10,14 @@ Item {
     onVisibleChanged: if (visible) opened = true
 
     readonly property bool failed: !webEngineAvailable || browser.status === Loader.Error
+    property string pendingUrl: ""
+
+    // Open *url* in the embedded browser (loading it first if needed).
+    function search(url) {
+        opened = true
+        if (browser.item) browser.item.go(url)
+        else pendingUrl = url
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -33,6 +41,7 @@ Item {
             visible: !page.failed
             active: webEngineAvailable && page.opened
             source: "PinterestBrowser.qml"
+            onLoaded: if (page.pendingUrl) { item.go(page.pendingUrl); page.pendingUrl = "" }
         }
 
         GlassCard {

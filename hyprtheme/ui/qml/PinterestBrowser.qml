@@ -35,6 +35,8 @@ ColumnLayout {
             "return ''})()"
     }
 
+    function go(u) { view.url = u }
+
     function grabPin(apply) {
         view.runJavaScript(largestImageJs, function(src) {
             if (src && isPinImage(src)) backend.savePinterestImage(src, apply)
