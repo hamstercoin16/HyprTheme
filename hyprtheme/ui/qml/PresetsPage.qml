@@ -4,8 +4,8 @@ import QtQuick.Layouts
 
 Page {
     id: page
-    title: "Theme Presets"
-    subtitle: "Клик по карточке загружает тему в редактор. Готовые пресеты не меняются — дублируй их, чтобы править."
+    title: L.t("Theme Presets", "Пресеты тем")
+    subtitle: L.t("Clicking a card loads the theme into the editor. Built-in presets don't change; duplicate one to edit it.", "Клик по карточке загружает тему в редактор. Готовые пресеты не меняются — дублируй их, чтобы править.")
     signal saveRequested()
 
     property string actionId: ""
@@ -14,8 +14,8 @@ Page {
     RowLayout {
         Layout.fillWidth: true
         spacing: 10
-        AppButton { kind: "primary"; icon: "＋"; text: "Сохранить текущую как новую"; onClicked: page.saveRequested() }
-        AppButton { icon: "⇣"; text: "Импорт…"; onClicked: importDialog.open() }
+        AppButton { kind: "primary"; icon: "＋"; text: L.t("Save current as new", "Сохранить текущую как новую"); onClicked: page.saveRequested() }
+        AppButton { icon: "⇣"; text: L.t("Import…", "Импорт…"); onClicked: importDialog.open() }
         Item { Layout.fillWidth: true }
     }
 
@@ -65,7 +65,7 @@ Page {
         }
         Text {
             x: 14; y: 140
-            text: card.current ? "● в редакторе" : card.modelData.builtin ? "пресет" : "моя тема"
+            text: card.current ? L.t("● in the editor", "● в редакторе") : card.modelData.builtin ? L.t("preset", "пресет") : L.t("my theme", "моя тема")
             color: card.current ? card.cl.accent : card.cl.subtext
             font.pixelSize: 11
         }
@@ -85,19 +85,19 @@ Page {
             opacity: cm.containsMouse || hovered ? 1 : 0
             readonly property bool hovered: a1.hovered || a2.hovered || a3.hovered || a4.hovered
             Behavior on opacity { NumberAnimation { duration: 120 } }
-            CardAction { id: a1; glyph: "⧉"; tip: "Дублировать"; onHit: backend.duplicateTheme(card.modelData.id) }
-            CardAction { id: a2; glyph: "✎"; tip: "Переименовать"; visible: !card.modelData.builtin
+            CardAction { id: a1; glyph: "⧉"; tip: L.t("Duplicate", "Дублировать"); onHit: backend.duplicateTheme(card.modelData.id) }
+            CardAction { id: a2; glyph: "✎"; tip: L.t("Rename", "Переименовать"); visible: !card.modelData.builtin
                   onHit: { page.actionId = card.modelData.id; page.actionName = card.modelData.name; renameDialog.open() } }
-            CardAction { id: a3; glyph: "⇡"; tip: "Экспорт"; onHit: { page.actionId = card.modelData.id; exportDialog.open() } }
-            CardAction { id: a4; glyph: "🗑"; tip: "Удалить"; visible: !card.modelData.builtin
+            CardAction { id: a3; glyph: "⇡"; tip: L.t("Export", "Экспорт"); onHit: { page.actionId = card.modelData.id; exportDialog.open() } }
+            CardAction { id: a4; glyph: "🗑"; tip: L.t("Delete", "Удалить"); visible: !card.modelData.builtin
                   onHit: { page.actionId = card.modelData.id; page.actionName = card.modelData.name; deleteDialog.open() } }
         }
     }
 
-    Section { text: "Мои темы" }
+    Section { text: L.t("My themes", "Мои темы") }
     Text {
         visible: backend.themes.filter(function(t) { return !t.builtin }).length === 0
-        text: "Пока пусто. Настрой оформление и нажми «Сохранить» — тема получит имя «Тема 1», «Тема 2»… или своё."
+        text: L.t("Nothing yet. Tune the look and press “Save”: the theme gets a name like “Theme 1”, “Theme 2”… or your own.", "Пока пусто. Настрой оформление и нажми «Сохранить» — тема получит имя «Тема 1», «Тема 2»… или своё.")
         color: Style.faint; font.pixelSize: 13
         wrapMode: Text.WordWrap; Layout.fillWidth: true
     }
@@ -106,7 +106,7 @@ Page {
         spacing: 14
         Repeater { model: backend.themes.filter(function(t) { return !t.builtin }); delegate: ThemeCard {} }
     }
-    Section { text: "Готовые пресеты" }
+    Section { text: L.t("Built-in presets", "Готовые пресеты") }
     Flow {
         Layout.fillWidth: true
         spacing: 14
@@ -115,23 +115,23 @@ Page {
 
     ModalDialog {
         id: renameDialog
-        title: "Переименовать тему"
+        title: L.t("Rename theme", "Переименовать тему")
         withInput: true
         inputValue: page.actionName
-        okText: "Переименовать"
+        okText: L.t("Rename", "Переименовать")
         onAccepted: (v) => { if (v.trim()) backend.renameTheme(page.actionId, v) }
     }
     ModalDialog {
         id: deleteDialog
-        title: "Удалить «" + page.actionName + "»?"
-        message: "Файл темы будет удалён. Конфиги системы это не затрагивает."
-        okText: "Удалить"
+        title: L.t("Delete “" + page.actionName + "”?", "Удалить «" + page.actionName + "»?")
+        message: L.t("The theme file will be deleted. System configs are not affected.", "Файл темы будет удалён. Конфиги системы это не затрагивает.")
+        okText: L.t("Delete", "Удалить")
         danger: true
         onAccepted: backend.deleteTheme(page.actionId)
     }
     FileDialog {
         id: exportDialog
-        title: "Экспорт темы"
+        title: L.t("Export theme", "Экспорт темы")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "json"
         nameFilters: ["HyprTheme (*.json)"]
@@ -139,7 +139,7 @@ Page {
     }
     FileDialog {
         id: importDialog
-        title: "Импорт темы"
+        title: L.t("Import theme", "Импорт темы")
         nameFilters: ["HyprTheme (*.json)"]
         onAccepted: backend.importTheme(selectedFile)
     }

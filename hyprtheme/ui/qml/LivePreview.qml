@@ -122,14 +122,14 @@ Item {
         }
         Pill {
             anchors.horizontalCenter: parent.horizontalCenter
-            BarText { text: "Пн 7 дек  ·  14:32"; font.weight: Font.DemiBold }
+            BarText { text: L.t("Mon Dec 7  ·  14:32", "Пн 7 дек  ·  14:32"); font.weight: Font.DemiBold }
         }
         Pill {
             anchors.right: parent.right
             BarText { text: "♪ 64%" }
             BarText { text: "⌁ wifi"; color: pv.c.accent }
             BarText { text: "▮ 82%"; color: pv.c.success }
-            BarText { text: "RU" ; color: pv.c.subtext }
+            BarText { text: L.ru ? "RU" : "EN"; color: pv.c.subtext }
         }
     }
 
@@ -297,7 +297,7 @@ Item {
             color: pv.c.surface
             Text {
                 anchors.centerIn: parent
-                text: "Файлы"
+                text: L.t("Files", "Файлы")
                 color: pv.c.text
                 font.family: pv.f.ui
                 font.pixelSize: Math.max(8, pv.f.ui_size * 1.1 * pv.k)
@@ -321,7 +321,7 @@ Item {
                 anchors.fill: parent; anchors.margins: 8 * pv.k
                 spacing: 4 * pv.k
                 Repeater {
-                    model: ["Домашняя", "Документы", "Загрузки", "Музыка", "Корзина"]
+                    model: L.ru ? ["Домашняя", "Документы", "Загрузки", "Музыка", "Корзина"] : ["Home", "Documents", "Downloads", "Music", "Trash"]
                     Rectangle {
                         width: parent.width; height: 26 * pv.k
                         radius: Math.min(pv.a.rounding, 12) * pv.k * 0.7
@@ -368,7 +368,7 @@ Item {
                     width: 70 * pv.k; height: 26 * pv.k
                     radius: Math.min(pv.a.rounding, 13) * pv.k
                     color: pv.c.accent
-                    Text { anchors.centerIn: parent; text: "Открыть"; color: Style.textOn(Qt.color(pv.c.accent))
+                    Text { anchors.centerIn: parent; text: L.t("Open", "Открыть"); color: Style.textOn(Qt.color(pv.c.accent))
                            font.family: pv.f.ui; font.pixelSize: Math.max(7, pv.f.ui_size * 0.95 * pv.k); font.weight: Font.DemiBold }
                 }
                 Rectangle {
@@ -461,7 +461,7 @@ Item {
             spacing: 3 * pv.k
             Text { text: "HyprTheme"; color: pv.c.accent; font.family: pv.f.ui; font.weight: Font.Bold
                    font.pixelSize: Math.max(7, pv.f.ui_size * 0.95 * pv.k) }
-            Text { text: "Тема «" + pv.t.name + "» готова к применению"; color: pv.c.text; width: parent.width
+            Text { text: L.t("Theme “" + pv.t.name + "” is ready to apply", "Тема «" + pv.t.name + "» готова к применению"); color: pv.c.text; width: parent.width
                    wrapMode: Text.WordWrap; font.family: pv.f.ui; font.pixelSize: Math.max(7, pv.f.ui_size * 0.9 * pv.k) }
         }
     }

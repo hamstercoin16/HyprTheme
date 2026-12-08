@@ -3,19 +3,19 @@ import QtQuick.Layouts
 
 Page {
     id: page
-    title: "Интеграции"
-    subtitle: "Что HyprTheme настраивает. Программы, которых нет в системе, пропускаются автоматически. Выключенные — не трогаются вообще."
+    title: L.t("Integrations", "Интеграции")
+    subtitle: L.t("What HyprTheme configures. Programs that aren't installed are skipped automatically. Disabled ones are not touched at all.", "Что HyprTheme настраивает. Программы, которых нет в системе, пропускаются автоматически. Выключенные — не трогаются вообще.")
 
     readonly property var info: ({
-        hyprland: "Рамки, отступы, скругления, прозрачность, blur, тени, анимации. Применяется сразу через hyprctl.",
-        waybar: "Цвета, шрифт и скругления панели. Перезагружается сигналом без перезапуска.",
-        kitty: "Цвета, 16 ANSI, шрифт, прозрачность. Все окна kitty обновляются сразу.",
-        alacritty: "Цвета и шрифт через import. Alacritty подхватывает изменения сам.",
-        rofi: "Тема лаунчера. Видна при следующем открытии.",
-        wofi: "Стиль лаунчера. Виден при следующем открытии.",
-        gtk: "Цвета libadwaita/Adwaita, шрифт, тёмный режим, иконки и курсор (через gsettings).",
-        kvantum: "Тема Qt-приложений, если указана на странице Appearance.",
-        wallpaper: "Обои темы через awww / swww / hyprpaper."
+        hyprland: L.t("Borders, gaps, rounding, opacity, blur, shadows, animations. Applied at once through hyprctl.", "Рамки, отступы, скругления, прозрачность, blur, тени, анимации. Применяется сразу через hyprctl."),
+        waybar: L.t("Bar colours, font and rounding. Reloaded with a signal, no restart.", "Цвета, шрифт и скругления панели. Перезагружается сигналом без перезапуска."),
+        kitty: L.t("Colours, 16 ANSI, font, opacity. Every kitty window updates at once.", "Цвета, 16 ANSI, шрифт, прозрачность. Все окна kitty обновляются сразу."),
+        alacritty: L.t("Colours and font through import. Alacritty picks up changes by itself.", "Цвета и шрифт через import. Alacritty подхватывает изменения сам."),
+        rofi: L.t("Launcher theme. Visible the next time it opens.", "Тема лаунчера. Видна при следующем открытии."),
+        wofi: L.t("Launcher style. Visible the next time it opens.", "Стиль лаунчера. Виден при следующем открытии."),
+        gtk: L.t("libadwaita/Adwaita colours, font, dark mode, icons and cursor (through gsettings).", "Цвета libadwaita/Adwaita, шрифт, тёмный режим, иконки и курсор (через gsettings)."),
+        kvantum: L.t("Qt app theme, if set on the Appearance page.", "Тема Qt-приложений, если указана на странице «Оформление»."),
+        wallpaper: L.t("Theme wallpaper through awww / swww / hyprpaper.", "Обои темы через awww / swww / hyprpaper.")
     })
 
     GridLayout {
@@ -42,7 +42,7 @@ Page {
                         Layout.fillWidth: true
                         Text { text: modelData.title; color: Style.text; font.pixelSize: 15; font.weight: Font.DemiBold }
                         Text {
-                            text: modelData.available ? "найдено" : "не установлено — пропускается"
+                            text: modelData.available ? L.t("found", "найдено") : L.t("not installed, skipped", "не установлено — пропускается")
                             color: modelData.available ? Style.ok : Style.faint
                             font.pixelSize: 12
                         }

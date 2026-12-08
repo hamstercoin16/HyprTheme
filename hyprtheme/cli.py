@@ -207,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("current", help="show the applied theme")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_current)
-    s = sub.add_parser("save", help="save the applied theme (auto-named \"Тема N\" without a name)")
+    s = sub.add_parser("save", help="save the applied theme (auto-named \"Theme N\" without a name)")
     s.add_argument("name", nargs="?")
     s.set_defaults(fn=cmd_save)
     sub.add_parser("undo", help="roll configs back to before the last apply").set_defaults(fn=cmd_undo)

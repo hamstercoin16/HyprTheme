@@ -40,7 +40,7 @@ ColumnLayout {
     function grabPin(apply) {
         view.runJavaScript(largestImageJs, function(src) {
             if (src && isPinImage(src)) backend.savePinterestImage(src, apply)
-            else backend.toast("Не нашёл картинку пина на странице", "error")
+            else backend.toast(L.t("Couldn't find the pin's picture on the page", "Не нашёл картинку пина на странице"), "error")
         })
     }
 
@@ -74,14 +74,14 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
 
-        AppButton { icon: "‹"; tip: "Назад"; enabledState: view.canGoBack; onClicked: view.goBack() }
-        AppButton { icon: "›"; tip: "Вперёд"; enabledState: view.canGoForward; onClicked: view.goForward() }
+        AppButton { icon: "‹"; tip: L.t("Back", "Назад"); enabledState: view.canGoBack; onClicked: view.goBack() }
+        AppButton { icon: "›"; tip: L.t("Forward", "Вперёд"); enabledState: view.canGoForward; onClicked: view.goForward() }
         AppButton {
             icon: view.loading ? "✕" : "⟳"
-            tip: view.loading ? "Остановить" : "Обновить"
+            tip: view.loading ? L.t("Stop", "Остановить") : L.t("Reload", "Обновить")
             onClicked: view.loading ? view.stop() : view.reload()
         }
-        AppButton { icon: "⌂"; tip: "Главная Pinterest"; onClicked: view.url = br.home }
+        AppButton { icon: "⌂"; tip: L.t("Pinterest home", "Главная Pinterest"); onClicked: view.url = br.home }
 
         Rectangle { // address
             Layout.fillWidth: true
@@ -112,8 +112,8 @@ ColumnLayout {
         AppButton {
             visible: br.onPin
             icon: "⤓"
-            text: "В библиотеку"
-            tip: "Скачать картинку пина в оригинальном размере"
+            text: L.t("To library", "В библиотеку")
+            tip: L.t("Download the pin's picture at original size", "Скачать картинку пина в оригинальном размере")
             busy: backend.pinBusy
             onClicked: br.grabPin(false)
         }
@@ -121,8 +121,8 @@ ColumnLayout {
             visible: br.onPin
             kind: "primary"
             icon: "▦"
-            text: "На обои"
-            tip: "Скачать и сразу поставить на рабочий стол"
+            text: L.t("Set as wallpaper", "На обои")
+            tip: L.t("Download and put it on the desktop right away", "Скачать и сразу поставить на рабочий стол")
             busy: backend.pinBusy
             onClicked: br.grabPin(true)
         }
@@ -220,12 +220,12 @@ ColumnLayout {
         }
 
         MenuItem {
-            text: "▦  Поставить на обои"
+            text: L.t("▦  Set as wallpaper", "▦  Поставить на обои")
             enabled: menu.imageUrl !== ""
             onTriggered: backend.savePinterestImage(menu.imageUrl, true)
         }
         MenuItem {
-            text: "⤓  В библиотеку обоев"
+            text: L.t("⤓  To wallpaper library", "⤓  В библиотеку обоев")
             enabled: menu.imageUrl !== ""
             onTriggered: backend.savePinterestImage(menu.imageUrl, false)
         }
@@ -233,16 +233,16 @@ ColumnLayout {
             contentItem: Rectangle { implicitHeight: 1; color: Style.stroke }
         }
         MenuItem {
-            text: "⧉  Копировать"
+            text: L.t("⧉  Copy", "⧉  Копировать")
             enabled: menu.selectedText !== ""
             onTriggered: view.triggerWebAction(WebEngineView.Copy)
         }
         MenuItem {
-            text: "🔗  Копировать ссылку"
+            text: L.t("🔗  Copy link", "🔗  Копировать ссылку")
             enabled: menu.linkUrl !== ""
             onTriggered: backend.copyText(menu.linkUrl)
         }
-        MenuItem { text: "‹  Назад"; enabled: view.canGoBack; onTriggered: view.goBack() }
-        MenuItem { text: "⟳  Обновить"; onTriggered: view.reload() }
+        MenuItem { text: L.t("‹  Back", "‹  Назад"); enabled: view.canGoBack; onTriggered: view.goBack() }
+        MenuItem { text: L.t("⟳  Reload", "⟳  Обновить"); onTriggered: view.reload() }
     }
 }

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import paths
+from ..i18n import tr
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"}
 MAX_DEPTH = 4
@@ -113,7 +114,8 @@ def download_pinterest(url: str, dest: Path | None = None) -> Path:
     """Save a Pinterest image (largest size available) into *dest* and return
     its path. Already downloaded images are not fetched again."""
     if not PIN_HOST.match(url):
-        raise ValueError("это не картинка Pinterest (ожидался адрес pinimg.com)")
+        raise ValueError(tr("not a Pinterest image (expected a pinimg.com address)",
+                            "это не картинка Pinterest (ожидался адрес pinimg.com)"))
     dest = dest or pinterest_dir()
     dest.mkdir(parents=True, exist_ok=True)
     stem = Path(url.split("?")[0]).stem or "pin"
@@ -129,10 +131,11 @@ def download_pinterest(url: str, dest: Path | None = None) -> Path:
             with urllib.request.urlopen(req, timeout=20) as r:
                 ctype = r.headers.get("Content-Type", "")
                 if not ctype.startswith("image/"):
-                    raise ValueError(f"сервер вернул не картинку ({ctype or 'без типа'})")
+                    raise ValueError(tr(f"the server sent something other than an image ({ctype or 'no type'})",
+                                        f"сервер вернул не картинку ({ctype or 'без типа'})"))
                 data = r.read(MAX_DOWNLOAD + 1)
                 if len(data) > MAX_DOWNLOAD:
-                    raise ValueError("картинка слишком большая")
+                    raise ValueError(tr("the image is too large", "картинка слишком большая"))
         except Exception as e:  # try the next size
             last = e
             continue
@@ -141,27 +144,27 @@ def download_pinterest(url: str, dest: Path | None = None) -> Path:
         tmp.write_bytes(data)
         tmp.replace(out)
         return out
-    raise ValueError(f"не удалось скачать: {last}")
+    raise ValueError(tr(f"download failed: {last}", f"не удалось скачать: {last}"))
 
 
 # ------------------------------------------------------------ Pinterest search
-# Topics offered as filters: key -> (label shown in the UI, search words).
-PIN_TOPICS: list[tuple[str, str, str]] = [
-    ("anime", "Аниме", "anime"),
-    ("games", "Игры", "video game"),
-    ("nature", "Природа", "nature landscape"),
-    ("space", "Космос", "space galaxy"),
-    ("city", "Город", "city night"),
-    ("minimal", "Минимализм", "minimalist"),
-    ("abstract", "Абстракция", "abstract"),
-    ("cyberpunk", "Киберпанк", "cyberpunk"),
-    ("synthwave", "Синтвейв", "synthwave retro"),
-    ("lofi", "Lo-fi", "lofi aesthetic"),
-    ("pixel", "Пиксель-арт", "pixel art"),
-    ("fantasy", "Фэнтези", "fantasy art"),
-    ("cars", "Машины", "cars jdm"),
+# Topics offered as filters: key, English label, Russian label, search words.
+PIN_TOPICS: list[tuple[str, str, str, str]] = [
+    ("anime", "Anime", "Аниме", "anime"),
+    ("games", "Games", "Игры", "video game"),
+    ("nature", "Nature", "Природа", "nature landscape"),
+    ("space", "Space", "Космос", "space galaxy"),
+    ("city", "City", "Город", "city night"),
+    ("minimal", "Minimalism", "Минимализм", "minimalist"),
+    ("abstract", "Abstract", "Абстракция", "abstract"),
+    ("cyberpunk", "Cyberpunk", "Киберпанк", "cyberpunk"),
+    ("synthwave", "Synthwave", "Синтвейв", "synthwave retro"),
+    ("lofi", "Lo-fi", "Lo-fi", "lofi aesthetic"),
+    ("pixel", "Pixel art", "Пиксель-арт", "pixel art"),
+    ("fantasy", "Fantasy", "Фэнтези", "fantasy art"),
+    ("cars", "Cars", "Машины", "cars jdm"),
 ]
-_TOPIC_WORDS = {k: words for k, _, words in PIN_TOPICS}
+_TOPIC_WORDS = {k: words for k, _, _, words in PIN_TOPICS}
 
 
 def color_word(hex_color: str) -> tuple[str, str]:

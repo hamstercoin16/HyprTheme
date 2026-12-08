@@ -20,7 +20,7 @@ ColumnLayout {
 
     Field {
         Layout.fillWidth: true
-        placeholderText: "Поиск среди " + fp.families.length + " шрифтов…"
+        placeholderText: L.t("Search " + fp.families.length + " fonts…", "Поиск среди " + fp.families.length + " шрифтов…")
         onTextChanged: fp.filter = text
     }
     Rectangle {
@@ -71,8 +71,8 @@ ColumnLayout {
     }
     Text {
         visible: !backend.fontInstalled(fp.current)
-        text: "⚠ «" + fp.current + "» не установлен — будет использован «"
-              + backend.fontFallback(fp.current, fp.mono) + "»"
+        text: L.t("⚠ “" + fp.current + "” is not installed; “" + backend.fontFallback(fp.current, fp.mono) + "” will be used",
+                  "⚠ «" + fp.current + "» не установлен — будет использован «" + backend.fontFallback(fp.current, fp.mono) + "»")
         color: "#f5c46b"
         font.pixelSize: 12
         wrapMode: Text.WordWrap

@@ -3,19 +3,19 @@ import QtQuick.Layouts
 
 Page {
     id: page
-    title: "Animations"
-    subtitle: "Каждая настройка сразу проигрывается на сцене ниже — с той же кривой и скоростью, что уйдут в Hyprland."
+    title: L.t("Animations", "Анимации")
+    subtitle: L.t("Every setting plays right away on the stage below, with the same curve and speed that go to Hyprland.", "Каждая настройка сразу проигрывается на сцене ниже — с той же кривой и скоростью, что уйдут в Hyprland.")
     readonly property var an: Style.t.animations
 
     // play after the backend has updated the theme
     function after(fn) { Qt.callLater(fn) }
 
     GlassCard {
-        title: "Сцена"
+        title: L.t("Stage", "Сцена")
         headerRight: [
-            AppButton { text: "Открыть окно"; icon: "▣"; onClicked: stage.playOpen() },
-            AppButton { text: "Закрыть окно"; icon: "▢"; onClicked: stage.playClose() },
-            AppButton { text: "Рабочий стол"; icon: "⇆"; onClicked: stage.playWorkspace() }
+            AppButton { text: L.t("Open window", "Открыть окно"); icon: "▣"; onClicked: stage.playOpen() },
+            AppButton { text: L.t("Close window", "Закрыть окно"); icon: "▢"; onClicked: stage.playClose() },
+            AppButton { text: L.t("Workspace", "Рабочий стол"); icon: "⇆"; onClicked: stage.playWorkspace() }
         ]
         AnimationStage {
             id: stage
@@ -23,13 +23,13 @@ Page {
             Layout.preferredHeight: 260
         }
         BigSwitch {
-            label: "Анимации включены"
-            description: "Выключи, чтобы всё происходило мгновенно"
+            label: L.t("Animations on", "Анимации включены")
+            description: L.t("Turn off to make everything instant", "Выключи, чтобы всё происходило мгновенно")
             checked: page.an.enabled
             onToggled: (v) => { backend.setValue("animations.enabled", v); page.after(stage.playCycle) }
         }
         LabeledSlider {
-            label: "Скорость"
+            label: L.t("Speed", "Скорость")
             from: 0.25; to: 4; stepSize: 0.05; decimals: 2; suffix: "×"
             value: page.an.speed
             enabledState: page.an.enabled
@@ -51,8 +51,8 @@ Page {
     }
 
     GlassCard {
-        title: "Кривая движения"
-        subtitle: "Bezier-кривая, по которой ускоряются и замедляются все анимации"
+        title: L.t("Motion curve", "Кривая движения")
+        subtitle: L.t("The Bézier curve every animation speeds up and slows down along", "Bezier-кривая, по которой ускоряются и замедляются все анимации")
         Flow {
             Layout.fillWidth: true
             spacing: 12
@@ -93,36 +93,36 @@ Page {
 
     GlassCard {
         id: winCard
-        title: "Окна"
-        readonly property var styleLabels: ({ popin: "Pop-in", slide: "Выезд", gnomed: "GNOME", fade: "Растворение" })
+        title: L.t("Windows", "Окна")
+        readonly property var styleLabels: ({ popin: "Pop-in", slide: L.t("Slide", "Выезд"), gnomed: "GNOME", fade: L.t("Fade", "Растворение") })
         ChoiceChips {
-            label: "Открытие окна"
+            label: L.t("Window open", "Открытие окна")
             model: backend.windowStyles
             labels: winCard.styleLabels
             current: page.an.window_in
             onPicked: (v) => { backend.setValue("animations.window_in", v); page.after(stage.playOpen) }
         }
         ChoiceChips {
-            label: "Закрытие окна"
+            label: L.t("Window close", "Закрытие окна")
             model: backend.windowStyles
             labels: winCard.styleLabels
             current: page.an.window_out
             onPicked: (v) => { backend.setValue("animations.window_out", v); page.after(stage.playCycle) }
         }
         BigSwitch {
-            label: "Плавное появление (fade)"
+            label: L.t("Fade in", "Плавное появление (fade)")
             checked: page.an.fade
             onToggled: (v) => { backend.setValue("animations.fade", v); page.after(stage.playCycle) }
         }
     }
 
     GlassCard {
-        title: "Рабочие столы"
+        title: L.t("Workspaces", "Рабочие столы")
         ChoiceChips {
-            label: "Переключение рабочих столов"
+            label: L.t("Workspace switching", "Переключение рабочих столов")
             model: backend.workspaceStyles
-            labels: ({ slide: "Горизонтально", slidevert: "Вертикально", fade: "Растворение",
-                       slidefade: "Сдвиг + fade", slidefadevert: "Верт. сдвиг + fade" })
+            labels: ({ slide: L.t("Horizontal", "Горизонтально"), slidevert: L.t("Vertical", "Вертикально"), fade: L.t("Fade", "Растворение"),
+                       slidefade: L.t("Slide + fade", "Сдвиг + fade"), slidefadevert: L.t("Vertical slide + fade", "Верт. сдвиг + fade") })
             current: page.an.workspace
             onPicked: (v) => { backend.setValue("animations.workspace", v); page.after(stage.playWorkspace) }
         }

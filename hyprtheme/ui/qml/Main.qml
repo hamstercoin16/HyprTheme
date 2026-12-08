@@ -17,12 +17,83 @@ ApplicationWindow {
     readonly property bool sidePreview: width >= 1280
     property int pageIndex: 0
     // The Pinterest browser needs the width more than the preview does.
-    readonly property bool browserPage: navItems[pageIndex][1] === "Pinterest"
+    readonly property bool browserPage: pageIndex === pageOf("pinterest")
 
+    // [glyph, key]; the label comes from navLabel(). Settings is not in this
+    // list: it sits at the bottom of the sidebar and is the last page.
     readonly property var navItems: [
-        ["◐", "Color Studio"], ["Aa", "Typography"], ["▢", "Appearance"], ["▦", "Обои"], ["P", "Pinterest"], ["≋", "Animations"],
-        ["★", "Presets"], ["⧉", "Интеграции"], ["↺", "История"]
+        ["◐", "color"], ["Aa", "type"], ["▢", "look"], ["▦", "walls"], ["P", "pinterest"], ["≋", "anim"],
+        ["★", "presets"], ["⧉", "integrations"], ["↺", "history"]
     ]
+    readonly property int settingsIndex: navItems.length
+
+    function navLabel(key) {
+        switch (key) {
+        case "color": return L.t("Color Studio", "Цвета")
+        case "type": return L.t("Typography", "Шрифты")
+        case "look": return L.t("Appearance", "Оформление")
+        case "walls": return L.t("Wallpapers", "Обои")
+        case "pinterest": return "Pinterest"
+        case "anim": return L.t("Animations", "Анимации")
+        case "presets": return L.t("Presets", "Пресеты")
+        case "integrations": return L.t("Integrations", "Интеграции")
+        case "history": return L.t("History", "История")
+        case "settings": return L.t("Settings", "Настройки")
+        }
+        return key
+    }
+    function pageOf(key) {
+        for (var i = 0; i < navItems.length; i++) if (navItems[i][1] === key) return i
+        return -1
+    }
+
+    // One sidebar entry.
+    component NavButton: Rectangle {
+        id: nb
+        property string glyph: ""
+        property string label: ""
+        property int page: 0
+        readonly property bool on: page === win.pageIndex
+        Layout.fillWidth: true
+        height: 44
+        radius: 14
+        color: on ? Style.alpha(Style.accent, 0.16) : nm.containsMouse ? Style.glassHi : "transparent"
+        Behavior on color { ColorAnimation { duration: Style.fast } }
+        Rectangle { // active indicator
+            width: 4; height: nb.on ? 22 : 0; radius: 2
+            anchors.verticalCenter: parent.verticalCenter
+            x: 2
+            color: Style.accent
+            Behavior on height { NumberAnimation { duration: Style.med; easing.type: Easing.OutBack } }
+        }
+        Text {
+            x: win.compactNav ? (parent.width - width) / 2 : 16
+            anchors.verticalCenter: parent.verticalCenter
+            text: nb.glyph
+            width: 22
+            horizontalAlignment: Text.AlignHCenter
+            color: nb.on ? Style.accent : Style.sub
+            font.pixelSize: 16
+            font.weight: Font.Bold
+        }
+        Text {
+            visible: !win.compactNav
+            x: 50
+            anchors.verticalCenter: parent.verticalCenter
+            text: nb.label
+            color: nb.on ? Style.text : Style.sub
+            font.pixelSize: 14
+            font.weight: nb.on ? Font.DemiBold : Font.Normal
+        }
+        MouseArea {
+            id: nm
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: win.pageIndex = nb.page
+        }
+        Tip { text: nb.label; show: win.compactNav && nm.containsMouse }
+    }
 
     onClosing: backend.shutdown()
 
@@ -32,8 +103,7 @@ ApplicationWindow {
         target: backend
         function onPinterestOpen(url) {
             if (!webEngineAvailable) { Qt.openUrlExternally(url); return }
-            for (var i = 0; i < win.navItems.length; i++)
-                if (win.navItems[i][1] === "Pinterest") win.pageIndex = i
+            win.pageIndex = win.pageOf("pinterest")
             pinterestPage.search(url)
         }
     }
@@ -98,57 +168,28 @@ ApplicationWindow {
                         visible: !win.compactNav
                         spacing: 0
                         Text { text: "HyprTheme"; color: Style.text; font.pixelSize: 17; font.weight: Font.Bold }
-                        Text { text: "theme studio"; color: Style.faint; font.pixelSize: 11 }
+                        Text { text: L.t("theme studio", "студия тем"); color: Style.faint; font.pixelSize: 11 }
                     }
                 }
 
                 Repeater {
                     model: win.navItems
-                    Rectangle {
-                        readonly property bool on: index === win.pageIndex
-                        Layout.fillWidth: true
-                        height: 44
-                        radius: 14
-                        color: on ? Style.alpha(Style.accent, 0.16) : nm.containsMouse ? Style.glassHi : "transparent"
-                        Behavior on color { ColorAnimation { duration: Style.fast } }
-                        Rectangle { // active indicator
-                            width: 4; height: parent.on ? 22 : 0; radius: 2
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: 2
-                            color: Style.accent
-                            Behavior on height { NumberAnimation { duration: Style.med; easing.type: Easing.OutBack } }
-                        }
-                        Text {
-                            x: win.compactNav ? (parent.width - width) / 2 : 16
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData[0]
-                            width: 22
-                            horizontalAlignment: Text.AlignHCenter
-                            color: parent.on ? Style.accent : Style.sub
-                            font.pixelSize: 16
-                            font.weight: Font.Bold
-                        }
-                        Text {
-                            visible: !win.compactNav
-                            x: 50
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData[1]
-                            color: parent.on ? Style.text : Style.sub
-                            font.pixelSize: 14
-                            font.weight: parent.on ? Font.DemiBold : Font.Normal
-                        }
-                        MouseArea {
-                            id: nm
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: win.pageIndex = index
-                        }
-                        Tip { text: modelData[1]; show: win.compactNav && nm.containsMouse }
+                    NavButton {
+                        required property var modelData
+                        required property int index
+                        glyph: modelData[0]
+                        label: win.navLabel(modelData[1])
+                        page: index
                     }
                 }
 
                 Item { Layout.fillHeight: true }
+
+                NavButton {
+                    glyph: "⚙"
+                    label: win.navLabel("settings")
+                    page: win.settingsIndex
+                }
 
                 Rectangle { // applied-theme badge
                     Layout.fillWidth: true
@@ -160,10 +201,10 @@ ApplicationWindow {
                     Column {
                         anchors.fill: parent; anchors.margins: 12
                         spacing: 4
-                        Text { text: "Сейчас в системе"; color: Style.faint; font.pixelSize: 11 }
+                        Text { text: L.t("Applied now", "Сейчас в системе"); color: Style.faint; font.pixelSize: 11 }
                         Text {
                             width: parent.width
-                            text: backend.appliedName || "твои конфиги"
+                            text: backend.appliedName || L.t("your own configs", "твои конфиги")
                             color: Style.text; font.pixelSize: 13; font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
@@ -204,15 +245,15 @@ ApplicationWindow {
                         visible: backend.dirty
                         implicitWidth: dl.implicitWidth + 20; implicitHeight: 26; radius: 13
                         color: Style.alpha(Style.accent, 0.15)
-                        Text { id: dl; anchors.centerIn: parent; text: "● изменено"; color: Style.accent; font.pixelSize: 11 }
+                        Text { id: dl; anchors.centerIn: parent; text: L.t("● modified", "● изменено"); color: Style.accent; font.pixelSize: 11 }
                     }
                     Item { Layout.fillWidth: true }
 
-                    AppButton { icon: "↶"; tip: "Отменить правку (Ctrl+Z)"; enabledState: backend.canUndoEdit; onClicked: backend.undoEdit() }
-                    AppButton { icon: "↷"; tip: "Повторить (Ctrl+Shift+Z)"; enabledState: backend.canRedoEdit; onClicked: backend.redoEdit() }
+                    AppButton { icon: "↶"; tip: L.t("Undo edit (Ctrl+Z)", "Отменить правку (Ctrl+Z)"); enabledState: backend.canUndoEdit; onClicked: backend.undoEdit() }
+                    AppButton { icon: "↷"; tip: L.t("Redo (Ctrl+Shift+Z)", "Повторить (Ctrl+Shift+Z)"); enabledState: backend.canRedoEdit; onClicked: backend.redoEdit() }
                     AppButton {
                         visible: !win.sidePreview
-                        icon: "◫"; text: win.width > 1000 ? "Превью" : ""
+                        icon: "◫"; text: win.width > 1000 ? L.t("Preview", "Превью") : ""
                         onClicked: previewDrawer.open()
                     }
                     Rectangle { width: 1; height: 28; color: Style.stroke }
@@ -222,20 +263,20 @@ ApplicationWindow {
                         checked: backend.liveMode
                         onToggled: (v) => backend.liveMode = v
                         MouseArea { id: lh; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
-                        Tip { text: "Показывать рамки, отступы, blur и анимации прямо на рабочем столе, без записи файлов"; show: lh.containsMouse }
+                        Tip { text: L.t("Show borders, gaps, blur and animations right on the desktop, without writing files", "Показывать рамки, отступы, blur и анимации прямо на рабочем столе, без записи файлов"); show: lh.containsMouse }
                     }
                     AppButton {
                         icon: "💾"
-                        text: win.width > 1100 ? "Сохранить" : ""
-                        tip: "Сохранить тему (Ctrl+S)"
+                        text: win.width > 1100 ? L.t("Save", "Сохранить") : ""
+                        tip: L.t("Save theme (Ctrl+S)", "Сохранить тему (Ctrl+S)")
                         onClicked: win.save()
                     }
                     AppButton {
                         kind: "primary"
                         icon: "✓"
-                        text: "Применить"
+                        text: L.t("Apply", "Применить")
                         busy: backend.busy
-                        tip: "Записать конфиги и обновить систему (Ctrl+Enter)"
+                        tip: L.t("Write the configs and update the system (Ctrl+Enter)", "Записать конфиги и обновить систему (Ctrl+Enter)")
                         onClicked: backend.apply()
                     }
                 }
@@ -265,6 +306,7 @@ ApplicationWindow {
                     PresetsPage { onSaveRequested: saveDialog.open() }
                     IntegrationsPage {}
                     HistoryPage {}
+                    SettingsPage {}
                 }
                 ParallelAnimation {
                     id: pageFade
@@ -304,12 +346,13 @@ ApplicationWindow {
     }
     ModalDialog {
         id: saveDialog
-        title: "Сохранить тему"
-        message: "Оставь поле пустым — тема получит имя «" + backend.nextAutoName() + "»."
+        title: L.t("Save theme", "Сохранить тему")
+        message: L.t("Leave it empty and the theme will be called “" + backend.nextAutoName() + "”.",
+                     "Оставь поле пустым — тема получит имя «" + backend.nextAutoName() + "».")
         withInput: true
         inputValue: ""
-        placeholder: backend.nextAutoName()
-        okText: "Сохранить"
+        placeholder: { L.lang; return backend.nextAutoName() }
+        okText: L.t("Save", "Сохранить")
         onAccepted: (v) => backend.saveTheme(v.trim())
     }
 

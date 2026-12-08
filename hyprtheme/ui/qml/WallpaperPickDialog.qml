@@ -107,18 +107,22 @@ Popup {
         spacing: 16
 
         Text {
-            text: d.editing ? "Фильтры" : "Подобрать обои"
+            text: d.editing ? L.t("Filters", "Фильтры") : L.t("Find wallpapers", "Подобрать обои")
             color: Style.text; font.pixelSize: 18; font.weight: Font.DemiBold
         }
         Text {
             Layout.fillWidth: true
             color: Style.sub; font.pixelSize: 13; wrapMode: Text.WordWrap
             textFormat: Text.StyledText
+            readonly property string colorName: { L.lang; return backend.colorName(Style.t.colors.accent) }
             text: d.editing
-                ? "Отметь, что тебе нравится. При поиске берётся одна из отмеченных тем, так что каждый раз будет что-то новое. Свой фильтр действует только на один поиск."
+                ? L.t("Mark what you like. Each search takes one of the marked topics, so every time there is something new. Your own filter works for one search only.",
+                      "Отметь, что тебе нравится. При поиске берётся одна из отмеченных тем, так что каждый раз будет что-то новое. Свой фильтр действует только на один поиск.")
                 : d.hasFilters
-                  ? "Ищу в Pinterest <b>" + backend.themeColorName + "</b> обои (цвет темы) по фильтрам: <b>" + d.summary() + "</b>."
-                  : "Ищу в Pinterest обои под цвет темы — <b>" + backend.themeColorName + "</b>. Чтобы искать по любимым темам (аниме, игры, природа…), настрой фильтры."
+                  ? L.t("Searching Pinterest for <b>" + colorName + "</b> wallpapers (the theme colour) by filters: <b>" + d.summary() + "</b>.",
+                        "Ищу в Pinterest <b>" + colorName + "</b> обои (цвет темы) по фильтрам: <b>" + d.summary() + "</b>.")
+                  : L.t("Searching Pinterest for wallpapers in the theme colour: <b>" + colorName + "</b>. To search by favourite topics (anime, games, nature…), set up filters.",
+                        "Ищу в Pinterest обои под цвет темы — <b>" + colorName + "</b>. Чтобы искать по любимым темам (аниме, игры, природа…), настрой фильтры.")
         }
 
         // ---------------- filter editor
@@ -153,10 +157,10 @@ Popup {
             Field {
                 id: addField
                 Layout.fillWidth: true
-                placeholderText: "Свой фильтр, например: genshin, осень, котики…"
+                placeholderText: L.t("Your own filter, e.g. genshin, autumn, kittens…", "Свой фильтр, например: genshin, осень, котики…")
                 onAccepted: d.addCustom()
             }
-            AppButton { icon: "＋"; text: "Добавить фильтр"; onClicked: d.addCustom() }
+            AppButton { icon: "＋"; text: L.t("Add filter", "Добавить фильтр"); onClicked: d.addCustom() }
         }
 
         // ---------------- buttons
@@ -165,24 +169,24 @@ Popup {
             spacing: 10
             AppButton {
                 visible: !d.editing
-                icon: "⚙"; text: "Фильтры"
+                icon: "⚙"; text: L.t("Filters", "Фильтры")
                 onClicked: d.startEditing()
             }
             AppButton {
                 visible: d.editing
-                text: "Отменить"
+                text: L.t("Cancel", "Отменить")
                 onClicked: d.editing = false
             }
             Item { Layout.fillWidth: true }
             AppButton {
                 visible: d.editing
-                kind: "primary"; icon: "✓"; text: "Сохранить фильтры"
+                kind: "primary"; icon: "✓"; text: L.t("Save filters", "Сохранить фильтры")
                 onClicked: d.saveFilters()
             }
             AppButton {
                 visible: !d.editing
                 kind: "primary"; icon: "🔍"
-                text: d.hasFilters ? "Начать поиск" : "Подобрать обои"
+                text: d.hasFilters ? L.t("Search", "Начать поиск") : L.t("Find wallpapers", "Подобрать обои")
                 onClicked: d.search()
             }
         }

@@ -3,8 +3,8 @@ import QtQuick.Layouts
 
 Page {
     id: page
-    title: "История и откат"
-    subtitle: "Перед каждым применением HyprTheme сохраняет копию всех затронутых конфигов. Отсюда можно вернуть любую версию — или самые первые, исходные."
+    title: L.t("History and rollback", "История и откат")
+    subtitle: L.t("Before every apply HyprTheme saves a copy of every config it touches. From here you can bring back any version, or the very first, original ones.", "Перед каждым применением HyprTheme сохраняет копию всех затронутых конфигов. Отсюда можно вернуть любую версию — или самые первые, исходные.")
 
     property string pendingId: ""
     property string pendingLabel: ""
@@ -36,23 +36,31 @@ Page {
         }
     }
 
+    // Stored labels are English ("apply <theme>", "before restore of <id>").
+    function labelOf(s) {
+        if (!L.ru) return s
+        if (s.indexOf("apply ") === 0) return "Применение «" + s.substring(6) + "»"
+        if (s.indexOf("before restore of ") === 0) return "Перед откатом к " + s.substring(18)
+        return s
+    }
+
     GlassCard {
-        title: "Быстрые действия"
+        title: L.t("Quick actions", "Быстрые действия")
         Flow {
             Layout.fillWidth: true
             spacing: 10
             AppButton {
-                icon: "↶"; text: "Отменить последнее применение"
+                icon: "↶"; text: L.t("Undo the last apply", "Отменить последнее применение")
                 enabledState: backend.canUndoApply
                 onClicked: backend.undoApply()
             }
             AppButton {
-                icon: "⟲"; text: "Вернуть исходные конфиги"
+                icon: "⟲"; text: L.t("Restore the original configs", "Вернуть исходные конфиги")
                 enabledState: backend.snapshots.length > 0
                 onClicked: originalDialog.open()
             }
             AppButton {
-                kind: "danger"; icon: "🗑"; text: "Очистить снимки"
+                kind: "danger"; icon: "🗑"; text: L.t("Clear snapshots", "Очистить снимки")
                 enabledState: page.deletable > 0
                 onClicked: clearDialog.open()
             }
@@ -60,13 +68,13 @@ Page {
     }
 
     GlassCard {
-        title: "Снимки"
-        subtitle: backend.snapshots.length ? backend.snapshots.length + " шт., новые сверху. Снимок хранит конфиги такими, какими они были ДО действия." : ""
+        title: L.t("Snapshots", "Снимки")
+        subtitle: backend.snapshots.length ? backend.snapshots.length + L.t(", newest first. A snapshot keeps the configs as they were BEFORE the action.", " шт., новые сверху. Снимок хранит конфиги такими, какими они были ДО действия.") : ""
         headerRight: AppButton {
             visible: page.deletable > 0
             icon: page.selecting ? "✕" : "☑"
-            text: page.selecting ? "Отмена" : "Выбрать"
-            tip: page.selecting ? "" : "Выбрать несколько снимков, чтобы удалить их"
+            text: page.selecting ? L.t("Cancel", "Отмена") : L.t("Select", "Выбрать")
+            tip: page.selecting ? "" : L.t("Select several snapshots to delete them", "Выбрать несколько снимков, чтобы удалить их")
             onClicked: page.selecting ? page.stopSelecting() : page.selecting = true
         }
         Rectangle { // selection toolbar
@@ -84,17 +92,17 @@ Page {
                     height: 38
                     verticalAlignment: Text.AlignVCenter
                     leftPadding: 6; rightPadding: 6
-                    text: page.selected.length ? "Выбрано: " + page.selected.length : "Отметь снимки галочками"
+                    text: page.selected.length ? L.t("Selected: ", "Выбрано: ") + page.selected.length : L.t("Tick the snapshots", "Отметь снимки галочками")
                     color: Style.text; font.pixelSize: 13; font.weight: Font.DemiBold
                 }
                 AppButton {
                     icon: page.allSelected ? "☐" : "☑"
-                    text: page.allSelected ? "Снять все" : "Выбрать все"
+                    text: page.allSelected ? L.t("Deselect all", "Снять все") : L.t("Select all", "Выбрать все")
                     onClicked: page.selectAll()
                 }
                 AppButton {
                     kind: "danger"; icon: "🗑"
-                    text: "Удалить выбранные" + (page.selected.length ? " (" + page.selected.length + ")" : "")
+                    text: L.t("Delete selected", "Удалить выбранные") + (page.selected.length ? " (" + page.selected.length + ")" : "")
                     enabledState: page.selected.length > 0
                     onClicked: deleteManyDialog.open()
                 }
@@ -102,7 +110,7 @@ Page {
         }
         Text {
             visible: backend.snapshots.length === 0
-            text: "Пока ничего не применялось — твои конфиги не тронуты."
+            text: L.t("Nothing has been applied yet: your configs are untouched.", "Пока ничего не применялось — твои конфиги не тронуты.")
             color: Style.faint; font.pixelSize: 13
         }
         Repeater {
@@ -153,20 +161,20 @@ Page {
                         spacing: 2
                         Layout.fillWidth: true
                         Text {
-                            text: (modelData.pinned ? "Исходные конфиги · " : "") + modelData.label
+                            text: (modelData.pinned ? L.t("Original configs · ", "Исходные конфиги · ") : "") + page.labelOf(modelData.label)
                             color: Style.text; font.pixelSize: 14
                             elide: Text.ElideRight; Layout.fillWidth: true
                         }
                         Text {
-                            text: modelData.when + "  ·  было: " + (modelData.theme_name || "твои настройки")
-                                  + "  ·  файлов: " + modelData.count
+                            text: modelData.when + L.t("  ·  was: ", "  ·  было: ") + (modelData.theme_name || L.t("your own settings", "твои настройки"))
+                                  + L.t("  ·  files: ", "  ·  файлов: ") + modelData.count
                             color: Style.sub; font.pixelSize: 12
                             elide: Text.ElideRight; Layout.fillWidth: true
                         }
                     }
                     AppButton {
                         visible: !page.selecting
-                        text: "Откатить сюда"
+                        text: L.t("Roll back here", "Откатить сюда")
                         onClicked: { page.pendingId = modelData.id; page.pendingLabel = modelData.when; restoreDialog.open() }
                     }
                     AppButton { // hidden (but still taking space) on the pinned row, so buttons line up
@@ -174,7 +182,7 @@ Page {
                         opacity: modelData.pinned ? 0 : 1
                         enabledState: !modelData.pinned
                         kind: "danger"; icon: "✕"
-                        tip: modelData.pinned ? "" : "Удалить снимок"
+                        tip: modelData.pinned ? "" : L.t("Delete snapshot", "Удалить снимок")
                         onClicked: { page.pendingId = modelData.id; page.pendingLabel = modelData.when; deleteDialog.open() }
                     }
                 }
@@ -184,40 +192,44 @@ Page {
 
     ModalDialog {
         id: restoreDialog
-        title: "Откатить конфиги?"
-        message: "Файлы вернутся к состоянию на " + page.pendingLabel + ". Текущее состояние тоже сохранится снимком — откат можно отменить."
-        okText: "Откатить"
+        title: L.t("Roll back the configs?", "Откатить конфиги?")
+        message: L.t("Files go back to how they were on " + page.pendingLabel + ". The current state is saved as a snapshot too, so the rollback can be undone.",
+                      "Файлы вернутся к состоянию на " + page.pendingLabel + ". Текущее состояние тоже сохранится снимком — откат можно отменить.")
+        okText: L.t("Roll back", "Откатить")
         onAccepted: backend.restoreSnapshot(page.pendingId)
     }
     ModalDialog {
         id: deleteDialog
-        title: "Удалить снимок?"
-        message: "Снимок от " + page.pendingLabel + " будет удалён навсегда, откатиться к нему больше не получится. Конфиги не изменятся."
-        okText: "Удалить"
+        title: L.t("Delete snapshot?", "Удалить снимок?")
+        message: L.t("The snapshot from " + page.pendingLabel + " will be deleted for good; you won't be able to roll back to it. Configs won't change.",
+                      "Снимок от " + page.pendingLabel + " будет удалён навсегда, откатиться к нему больше не получится. Конфиги не изменятся.")
+        okText: L.t("Delete", "Удалить")
         danger: true
         onAccepted: backend.deleteSnapshot(page.pendingId)
     }
     ModalDialog {
         id: deleteManyDialog
-        title: "Удалить выбранные снимки?"
-        message: "Снимков: " + page.selected.length + ". Они будут удалены навсегда, откатиться к ним больше не получится. Конфиги не изменятся."
-        okText: "Удалить"
+        title: L.t("Delete selected snapshots?", "Удалить выбранные снимки?")
+        message: L.t("Snapshots: " + page.selected.length + ". They will be deleted for good; you won't be able to roll back to them. Configs won't change.",
+                      "Снимков: " + page.selected.length + ". Они будут удалены навсегда, откатиться к ним больше не получится. Конфиги не изменятся.")
+        okText: L.t("Delete", "Удалить")
         danger: true
         onAccepted: { backend.deleteSnapshots(page.selected); page.stopSelecting() }
     }
     ModalDialog {
         id: clearDialog
-        title: "Очистить снимки?"
-        message: "Будут удалены все снимки (" + page.deletable + "), кроме исходных конфигов: к ним по-прежнему можно вернуться. Отменить последнее применение станет нельзя. Конфиги не изменятся."
-        okText: "Очистить"
+        title: L.t("Clear snapshots?", "Очистить снимки?")
+        message: L.t("All snapshots (" + page.deletable + ") will be deleted except the original configs, which you can still go back to. Undoing the last apply will no longer be possible. Configs won't change.",
+                      "Будут удалены все снимки (" + page.deletable + "), кроме исходных конфигов: к ним по-прежнему можно вернуться. Отменить последнее применение станет нельзя. Конфиги не изменятся.")
+        okText: L.t("Clear", "Очистить")
         danger: true
         onAccepted: backend.clearSnapshots()
     }
     ModalDialog {
         id: originalDialog
-        title: "Вернуть исходные конфиги?"
-        message: "Все файлы вернутся к тому виду, что был до первого запуска HyprTheme, а изменения HyprTheme будут убраны. Текущее состояние сохранится снимком."
-        okText: "Вернуть"
+        title: L.t("Restore the original configs?", "Вернуть исходные конфиги?")
+        message: L.t("All files go back to how they were before HyprTheme first ran, and HyprTheme's changes are removed. The current state is saved as a snapshot.", "Все файлы вернутся к тому виду, что был до первого запуска HyprTheme, а изменения HyprTheme будут убраны. Текущее состояние сохранится снимком.")
+        okText: L.t("Restore", "Вернуть")
         danger: true
         onAccepted: backend.restoreOriginal()
     }

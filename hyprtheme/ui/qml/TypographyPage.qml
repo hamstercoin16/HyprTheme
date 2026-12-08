@@ -3,8 +3,8 @@ import QtQuick.Layouts
 
 Page {
     id: page
-    title: "Typography"
-    subtitle: "Шрифт интерфейса уходит в GTK, Waybar и лаунчеры; моноширинный — в терминалы."
+    title: L.t("Typography", "Шрифты")
+    subtitle: L.t("The interface font goes to GTK, Waybar and launchers; the monospace one to terminals.", "Шрифт интерфейса уходит в GTK, Waybar и лаунчеры; моноширинный — в терминалы.")
     readonly property var f: Style.t.fonts
     readonly property var c: Style.t.colors
 
@@ -15,7 +15,7 @@ Page {
         rowSpacing: Style.gap
 
         GlassCard {
-            title: "Шрифт интерфейса"
+            title: L.t("Interface font", "Шрифт интерфейса")
             subtitle: page.f.ui
             Layout.alignment: Qt.AlignTop
             FontPicker {
@@ -24,12 +24,12 @@ Page {
                 onPicked: (fam) => backend.setValue("fonts.ui", fam)
             }
             LabeledSlider {
-                label: "Размер"; from: 6; to: 24; suffix: " pt"
+                label: L.t("Size", "Размер"); from: 6; to: 24; suffix: " pt"
                 value: page.f.ui_size
                 onMoved: (v) => backend.setValue("fonts.ui_size", v)
             }
             ChoiceChips {
-                label: "Толщина"
+                label: L.t("Weight", "Толщина")
                 model: [300, 400, 500, 600, 700, 800]
                 labels: ({ 300: "Light", 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold", 800: "Heavy" })
                 current: page.f.ui_weight
@@ -38,7 +38,7 @@ Page {
         }
 
         GlassCard {
-            title: "Моноширинный шрифт"
+            title: L.t("Monospace font", "Моноширинный шрифт")
             subtitle: page.f.mono
             Layout.alignment: Qt.AlignTop
             FontPicker {
@@ -48,7 +48,7 @@ Page {
                 onPicked: (fam) => backend.setValue("fonts.mono", fam)
             }
             LabeledSlider {
-                label: "Размер"; from: 6; to: 24; suffix: " pt"
+                label: L.t("Size", "Размер"); from: 6; to: 24; suffix: " pt"
                 value: page.f.mono_size
                 onMoved: (v) => backend.setValue("fonts.mono_size", v)
             }
@@ -56,7 +56,7 @@ Page {
     }
 
     GlassCard {
-        title: "Предпросмотр"
+        title: L.t("Preview", "Предпросмотр")
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: pcol.implicitHeight + 40
@@ -69,7 +69,7 @@ Page {
                 width: parent.width - 40
                 spacing: 10
                 Text {
-                    text: "Съешь же ещё этих мягких французских булок"
+                    text: L.t("Sphinx of black quartz, judge my vow", "Съешь же ещё этих мягких французских булок")
                     font.family: page.f.ui
                     font.pixelSize: page.f.ui_size * 2.2
                     font.weight: Math.min(900, page.f.ui_weight + 100)

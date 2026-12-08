@@ -29,7 +29,8 @@ Item {
         Text { text: "Pinterest"; color: Style.text; font.pixelSize: 26; font.weight: Font.Bold }
         Text {
             Layout.fillWidth: true
-            text: "Настоящий Pinterest: войди в аккаунт, листай ленту и доски. Правый клик по картинке → «Поставить на обои» или «В библиотеку». Картинки скачиваются в оригинальном размере в " + backend.pinterestDir.replace(/^\/home\/[^\/]+/, "~")
+            text: L.t("The real Pinterest: sign in, browse your feed and boards. Right-click a picture → “Set as wallpaper” or “To library”. Pictures are downloaded at original size to ",
+                       "Настоящий Pinterest: войди в аккаунт, листай ленту и доски. Правый клик по картинке → «Поставить на обои» или «В библиотеку». Картинки скачиваются в оригинальном размере в ") + backend.pinterestDir.replace(/^\/home\/[^\/]+/, "~")
             color: Style.sub; font.pixelSize: 13; wrapMode: Text.WordWrap
         }
         Item { Layout.preferredHeight: 12 }
@@ -46,14 +47,14 @@ Item {
 
         GlassCard {
             visible: page.failed
-            title: "Нужен встроенный браузер"
-            subtitle: "Вкладка использует Qt WebEngine, а он не установлен."
+            title: L.t("The built-in browser is needed", "Нужен встроенный браузер")
+            subtitle: L.t("This tab uses Qt WebEngine, which is not installed.", "Вкладка использует Qt WebEngine, а он не установлен.")
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 10
                 Text {
                     Layout.fillWidth: true
-                    text: "Установи пакет и перезапусти HyprTheme:"
+                    text: L.t("Install the package and restart HyprTheme:", "Установи пакет и перезапусти HyprTheme:")
                     color: Style.sub; font.pixelSize: 13; wrapMode: Text.WordWrap
                 }
                 Rectangle {

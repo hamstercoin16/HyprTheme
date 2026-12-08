@@ -11,14 +11,14 @@ ColumnLayout {
         ColumnLayout {
             spacing: 0
             Layout.fillWidth: true
-            Text { text: "Live Preview"; color: Style.text; font.pixelSize: 16; font.weight: Font.DemiBold }
+            Text { text: L.t("Live Preview", "Предпросмотр"); color: Style.text; font.pixelSize: 16; font.weight: Font.DemiBold }
             Text {
-                text: backend.liveMode ? "● Live: рабочий стол тоже обновляется" : "Мгновенный просмотр, система не меняется"
+                text: backend.liveMode ? L.t("● Live: the desktop updates too", "● Live: рабочий стол тоже обновляется") : L.t("Instant preview, the system doesn't change", "Мгновенный просмотр, система не меняется")
                 color: backend.liveMode ? Style.ok : Style.faint
                 font.pixelSize: 11
             }
         }
-        BigSwitch { compact: true; label: "Меню"; checked: preview.showMenu; onToggled: (v) => preview.showMenu = v }
+        BigSwitch { compact: true; label: L.t("Menu", "Меню"); checked: preview.showMenu; onToggled: (v) => preview.showMenu = v }
     }
 
     // Monitor + stand + theme summary, centered vertically in the free space.
@@ -145,11 +145,11 @@ ColumnLayout {
                         model: [
                             "Aa  " + info.f.ui + " " + info.f.ui_size,
                             "</>  " + info.f.mono + " " + info.f.mono_size,
-                            "◜  Скругление " + info.a.rounding,
-                            "▢  Рамка " + info.a.border_size,
-                            "⇔  Отступы " + info.a.gaps_in + " / " + info.a.gaps_out,
-                            "◌  Blur " + (info.a.blur_enabled ? info.a.blur_size + "×" + info.a.blur_passes : "выкл"),
-                            "◐  Прозрачность " + Math.round(info.a.active_opacity * 100) + "% / " + Math.round(info.a.inactive_opacity * 100) + "%"
+                            L.t("◜  Rounding ", "◜  Скругление ") + info.a.rounding,
+                            L.t("▢  Border ", "▢  Рамка ") + info.a.border_size,
+                            L.t("⇔  Gaps ", "⇔  Отступы ") + info.a.gaps_in + " / " + info.a.gaps_out,
+                            "◌  Blur " + (info.a.blur_enabled ? info.a.blur_size + "×" + info.a.blur_passes : L.t("off", "выкл")),
+                            L.t("◐  Opacity ", "◐  Прозрачность ") + Math.round(info.a.active_opacity * 100) + "% / " + Math.round(info.a.inactive_opacity * 100) + "%"
                         ]
                         Rectangle {
                             required property string modelData
@@ -176,7 +176,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         visible: backend.dirty
-        text: "Изменения пока только в редакторе. «Применить» запишет их в конфиги (с резервной копией)."
+        text: L.t("Changes are only in the editor so far. “Apply” writes them to the configs (with a backup).", "Изменения пока только в редакторе. «Применить» запишет их в конфиги (с резервной копией).")
         color: Style.sub
         font.pixelSize: 11
         wrapMode: Text.WordWrap

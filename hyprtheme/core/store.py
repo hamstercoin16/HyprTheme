@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import paths
+from ..i18n import tr
 from .theme import normalize_theme
 
 
@@ -85,12 +86,13 @@ class ThemeStore:
         raise StoreError(f"no theme called {name_or_id!r}")
 
     def next_auto_name(self) -> str:
-        """"Тема 1", "Тема 2", ... — first unused number."""
+        """"Theme 1", "Theme 2", ... ("Тема N" in Russian): first unused number."""
         used = {t["name"] for t in self.list()}
+        word = tr("Theme", "Тема")
         n = 1
-        while f"Тема {n}" in used:
+        while f"{word} {n}" in used:
             n += 1
-        return f"Тема {n}"
+        return f"{word} {n}"
 
     def save(self, theme: dict[str, Any], name: str | None = None, theme_id: str | None = None) -> str:
         """Save as a user theme. Overwrites *theme_id* if it's a user theme,
@@ -115,16 +117,18 @@ class ThemeStore:
     def duplicate(self, theme_id: str) -> str:
         t = self.load(theme_id)
         names = {x["name"] for x in self.list()}
-        name = f"{t['name']} (копия)"
+        copy = tr("copy", "копия")
+        name = f"{t['name']} ({copy})"
         i = 2
         while name in names:
-            name = f"{t['name']} (копия {i})"
+            name = f"{t['name']} ({copy} {i})"
             i += 1
         return self.save(t, name=name)
 
     def rename(self, theme_id: str, new_name: str) -> str:
         if not theme_id.startswith("user:"):
-            raise StoreError("built-in presets can't be renamed; duplicate them first")
+            raise StoreError(tr("built-in presets can't be renamed; duplicate them first",
+                                "готовые пресеты нельзя переименовать — сначала продублируй"))
         t = self.load(theme_id)
         t["name"] = new_name.strip() or t["name"]
         _write_atomic(self._path(theme_id), t)
@@ -132,7 +136,7 @@ class ThemeStore:
 
     def delete(self, theme_id: str) -> None:
         if not theme_id.startswith("user:"):
-            raise StoreError("built-in presets can't be deleted")
+            raise StoreError(tr("built-in presets can't be deleted", "готовые пресеты нельзя удалить"))
         self._path(theme_id).unlink(missing_ok=True)
 
     def export(self, theme_id: str, dest: str | Path) -> Path:
@@ -147,12 +151,12 @@ class ThemeStore:
         try:
             raw = json.loads(src.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as e:
-            raise StoreError(f"cannot import {src}: {e}") from e
+            raise StoreError(tr(f"cannot import {src}: {e}", f"не удалось импортировать {src}: {e}")) from e
         if not isinstance(raw, dict) or "colors" not in raw:
-            raise StoreError(f"{src} is not a HyprTheme theme")
+            raise StoreError(tr(f"{src} is not a HyprTheme theme", f"{src} — это не тема HyprTheme"))
         theme = normalize_theme(raw)
         existing = {t["name"] for t in self.list()}
         name = theme["name"]
         if name in existing:
-            name = f"{name} (импорт)"
+            name = f"{name} ({tr('import', 'импорт')})"
         return self.save(theme, name=name)

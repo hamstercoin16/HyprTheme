@@ -6,8 +6,8 @@ import QtQuick.Layouts
 // Wallpaper gallery: one click puts an image on the desktop right away.
 Page {
     id: page
-    title: "Обои"
-    subtitle: "Клик по картинке сразу ставит её на рабочий стол, без «Применить» и без снимков конфигов. Выбранные обои запоминаются в теме и возвращаются после перезагрузки."
+    title: L.t("Wallpapers", "Обои")
+    subtitle: L.t("Clicking a picture puts it on the desktop right away, without “Apply” and without config snapshots. The chosen wallpaper is kept in the theme and comes back after a reboot.", "Клик по картинке сразу ставит её на рабочий стол, без «Применить» и без снимков конфигов. Выбранные обои запоминаются в теме и возвращаются после перезагрузки.")
 
     readonly property bool fx: GraphicsInfo.api !== GraphicsInfo.Software
     readonly property string current: backend.currentWallpaper
@@ -73,10 +73,11 @@ Page {
 
     // ------------------------------------------------------------ current
     GlassCard {
-        title: "Сейчас на рабочем столе"
+        title: L.t("On the desktop now", "Сейчас на рабочем столе")
         subtitle: backend.wallpaperBackend
-                  ? "Ставятся через " + backend.wallpaperBackend + "."
-                  : "Не найден ни awww, ни swww, ни hyprpaper — установи один из них (например, sudo pacman -S awww)."
+                  ? L.t("Set through ", "Ставятся через ") + backend.wallpaperBackend + "."
+                  : L.t("None of awww, swww or hyprpaper found. Install one of them (e.g. sudo pacman -S awww).",
+                        "Не найден ни awww, ни swww, ни hyprpaper — установи один из них (например, sudo pacman -S awww).")
 
         GridLayout {
             Layout.fillWidth: true
@@ -100,7 +101,7 @@ Page {
                 Text {
                     anchors.centerIn: parent
                     visible: !backend.fileExists(page.current)
-                    text: "Обои ещё не выбраны"
+                    text: L.t("No wallpaper chosen yet", "Обои ещё не выбраны")
                     color: Style.faint
                     font.pixelSize: 13
                 }
@@ -111,7 +112,7 @@ Page {
                     visible: opacity > 0
                     opacity: backend.wallpaperBusy ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: 150 } }
-                    Text { anchors.centerIn: parent; text: "Ставлю…"; color: Style.text; font.pixelSize: 14 }
+                    Text { anchors.centerIn: parent; text: L.t("Setting…", "Ставлю…"); color: Style.text; font.pixelSize: 14 }
                 }
             }
 
@@ -139,23 +140,23 @@ Page {
                     Layout.fillWidth: true
                     spacing: 8
                     AppButton {
-                        kind: "primary"; icon: "🎲"; text: "Случайные"
+                        kind: "primary"; icon: "🎲"; text: L.t("Random", "Случайные")
                         enabledState: backend.wallpapers.length > 1 && backend.wallpaperBackend !== ""
                         busy: backend.wallpaperBusy
-                        tip: "Случайная картинка из папок ниже"
+                        tip: L.t("A random picture from the folders below", "Случайная картинка из папок ниже")
                         onClicked: backend.randomWallpaper()
                     }
                     AppButton {
-                        icon: "✨"; text: "Подобрать обои"
-                        tip: "Найти в Pinterest обои под цвет темы и любимые темы"
+                        icon: "✨"; text: L.t("Find wallpapers", "Подобрать обои")
+                        tip: L.t("Find wallpapers on Pinterest matching the theme colour and your favourite topics", "Найти в Pinterest обои под цвет темы и любимые темы")
                         onClicked: pickDialog.open()
                     }
-                    AppButton { icon: "📂"; text: "Файл…"; onClicked: fileDialog.open() }
-                    AppButton { icon: "⟳"; tip: "Пересканировать папки"; onClicked: backend.refreshWallpapers() }
+                    AppButton { icon: "📂"; text: L.t("File…", "Файл…"); onClicked: fileDialog.open() }
+                    AppButton { icon: "⟳"; tip: L.t("Rescan folders", "Пересканировать папки"); onClicked: backend.refreshWallpapers() }
                 }
                 ChoiceChips {
                     visible: backend.wallpaperBackend !== "hyprpaper"
-                    label: "Переход"
+                    label: L.t("Transition", "Переход")
                     model: ["grow", "wipe", "fade", "wave", "outer", "simple"]
                     current: Style.t.wallpaper.transition
                     onPicked: (v) => backend.setValue("wallpaper.transition", v)
@@ -167,16 +168,15 @@ Page {
     // ------------------------------------------------------------ gallery
     GlassCard {
         id: gallery
-        title: "Галерея"
-        subtitle: page.filtered.length + " " + (page.filtered.length % 10 === 1 && page.filtered.length % 100 !== 11 ? "картинка"
-                  : [2, 3, 4].indexOf(page.filtered.length % 10) >= 0 && [12, 13, 14].indexOf(page.filtered.length % 100) < 0
-                  ? "картинки" : "картинок")
+        title: L.t("Gallery", "Галерея")
+        subtitle: page.filtered.length + " " + (L.ru ? L.plural(page.filtered.length, "картинка", "картинки", "картинок")
+                                                     : page.filtered.length === 1 ? "image" : "images")
 
         ChoiceChips {
             visible: page.folders.length > 1
             model: [""].concat(page.folders)
             labels: {
-                var m = { "": "Все" }
+                var m = { "": L.t("All", "Все") }
                 for (var i = 0; i < page.folders.length; i++) m[page.folders[i]] = page.baseName(page.folders[i])
                 return m
             }
@@ -187,7 +187,7 @@ Page {
         Text {
             visible: page.filtered.length === 0
             Layout.fillWidth: true
-            text: "Здесь пока пусто. Добавь папку с картинками ниже или выбери файл кнопкой «Файл…»."
+            text: L.t("Nothing here yet. Add a folder with pictures below or pick a file with “File…”.", "Здесь пока пусто. Добавь папку с картинками ниже или выбери файл кнопкой «Файл…».")
             color: Style.sub
             font.pixelSize: 13
             wrapMode: Text.WordWrap
@@ -226,7 +226,7 @@ Page {
                     Text {
                         anchors.centerIn: parent
                         visible: thumb.status === Image.Loading || thumb.status === Image.Error
-                        text: thumb.status === Image.Error ? "не открывается" : "…"
+                        text: thumb.status === Image.Error ? L.t("can't open", "не открывается") : "…"
                         color: Style.faint
                         font.pixelSize: 12
                     }
@@ -268,15 +268,15 @@ Page {
         AppButton {
             visible: page.filtered.length > page.shown
             Layout.alignment: Qt.AlignHCenter
-            text: "Показать ещё (" + (page.filtered.length - page.shown) + ")"
+            text: L.t("Show more (", "Показать ещё (") + (page.filtered.length - page.shown) + ")"
             onClicked: page.shown += 120
         }
     }
 
     // ------------------------------------------------------------ folders
     GlassCard {
-        title: "Папки с обоями"
-        subtitle: "Ищется во вложенных папках тоже. Скрытые папки и Screenshots пропускаются."
+        title: L.t("Wallpaper folders", "Папки с обоями")
+        subtitle: L.t("Subfolders are searched too. Hidden folders and Screenshots are skipped.", "Ищется во вложенных папках тоже. Скрытые папки и Screenshots пропускаются.")
 
         Repeater {
             model: backend.wallpaperDirs
@@ -292,12 +292,12 @@ Page {
                     font.pixelSize: 13
                     elide: Text.ElideMiddle
                 }
-                AppButton { icon: "✕"; tip: "Убрать папку из списка (файлы не удаляются)"; onClicked: backend.removeWallpaperDir(modelData) }
+                AppButton { icon: "✕"; tip: L.t("Remove the folder from the list (files are not deleted)", "Убрать папку из списка (файлы не удаляются)"); onClicked: backend.removeWallpaperDir(modelData) }
             }
         }
         RowLayout {
             Layout.fillWidth: true
-            AppButton { icon: "＋"; text: "Добавить папку…"; onClicked: folderDialog.open() }
+            AppButton { icon: "＋"; text: L.t("Add folder…", "Добавить папку…"); onClicked: folderDialog.open() }
             Item { Layout.fillWidth: true }
         }
     }
@@ -306,13 +306,13 @@ Page {
 
     FileDialog {
         id: fileDialog
-        title: "Выбери обои"
-        nameFilters: ["Изображения (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.avif)"]
+        title: L.t("Choose a wallpaper", "Выбери обои")
+        nameFilters: [L.t("Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.avif)", "Изображения (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.avif)")]
         onAccepted: backend.applyWallpaper(selectedFile)
     }
     FolderDialog {
         id: folderDialog
-        title: "Папка с обоями"
+        title: L.t("Wallpaper folder", "Папка с обоями")
         onAccepted: backend.addWallpaperDir(selectedFolder)
     }
 }

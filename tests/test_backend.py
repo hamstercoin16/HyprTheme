@@ -56,15 +56,15 @@ class BackendTests(Sandbox):
         b = self.b
         b.setValue("appearance.rounding", 3)
         tid = b.saveTheme("")
-        self.assertEqual(b.theme["name"], "Тема 1")
+        self.assertEqual(b.theme["name"], "Theme 1")
         self.assertFalse(b.dirty)
         b.setValue("appearance.rounding", 4)
         self.assertEqual(b.saveTheme(""), tid)  # user theme: overwrite in place
         b.loadTheme("builtin:nord")
         b.saveTheme("")
-        self.assertEqual(b.theme["name"], "Тема 2")
+        self.assertEqual(b.theme["name"], "Theme 2")
         names = [t["name"] for t in b.themes if not t["builtin"]]
-        self.assertEqual(sorted(names), ["Тема 1", "Тема 2"])
+        self.assertEqual(sorted(names), ["Theme 1", "Theme 2"])
 
     def test_generate_scheme_and_terminal(self):
         b = self.b

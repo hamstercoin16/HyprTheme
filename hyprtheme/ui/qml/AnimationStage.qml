@@ -134,7 +134,7 @@ Rectangle {
         }
         Text {
             x: ws.g; y: 4
-            text: "workspace " + ws.number
+            text: L.t("workspace ", "рабочий стол ") + ws.number
             color: st.cl.subtext
             font.pixelSize: 10
         }
@@ -162,6 +162,6 @@ Rectangle {
         width: off.implicitWidth + 24; height: 30; radius: 15
         color: Qt.rgba(0, 0, 0, 0.6)
         z: 10
-        Text { id: off; anchors.centerIn: parent; text: "Анимации выключены: всё мгновенно"; color: "white"; font.pixelSize: 12 }
+        Text { id: off; anchors.centerIn: parent; text: L.t("Animations off: everything is instant", "Анимации выключены: всё мгновенно"); color: "white"; font.pixelSize: 12 }
     }
 }

@@ -18,9 +18,11 @@ from typing import Any
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QFontDatabase, QGuiApplication
 
+from .. import i18n
 from ..core import color, fonts, wallpapers
 from ..core.engine import Engine
 from ..core.theme import BEZIERS, WINDOW_STYLES, WORKSPACE_STYLES, normalize_theme, set_value
+from ..i18n import tr
 
 LIVE_SECTIONS = ("appearance.", "animations.", "colors.border_active", "colors.border_inactive",
                  "colors.accent2")
@@ -48,10 +50,12 @@ class Backend(QObject):
     pinBusyChanged = Signal()
     pinterestFiltersChanged = Signal()
     pinterestOpen = Signal(str)       # search URL for the Pinterest tab
+    languageChanged = Signal()
 
     def __init__(self) -> None:
         super().__init__()
         self.engine = Engine()
+        i18n.set_lang(self.engine.language())
         current = self.engine.current_theme()
         self._theme_id = self.engine.current_theme_id()
         if current is None:
@@ -126,6 +130,18 @@ class Backend(QObject):
 
     liveMode = Property(bool, _get_live, _set_live, notify=stateChanged)
 
+    def _get_language(self) -> str:
+        return i18n.lang()
+
+    def _set_language(self, code: str) -> None:
+        if code == i18n.lang():
+            return
+        i18n.set_lang(self.engine.set_language(code))
+        self.languageChanged.emit()
+
+    # Interface language: "en" (default) or "ru"; saved between runs.
+    language = Property(str, _get_language, _set_language, notify=languageChanged)
+
     @Property("QVariantList", notify=themesChanged)
     def themes(self) -> list[dict[str, Any]]:
         return self.engine.store.list()
@@ -189,7 +205,7 @@ class Backend(QObject):
         try:
             self._commit(set_value(self._theme, path, value), path, coalesce=True)
         except (KeyError, ValueError) as e:
-            self.toast.emit(f"Некорректное значение {path}: {e}", "error")
+            self.toast.emit(tr(f"Invalid value {path}: {e}", f"Некорректное значение {path}: {e}"), "error")
 
     @Slot("QVariantMap")
     def setColors(self, colors: dict[str, str]) -> None:
@@ -274,7 +290,7 @@ class Backend(QObject):
         new["dark"] = dark
         new["terminal"] = []
         self._commit(normalize_theme(new), "colors.")
-        self.toast.emit("Схема сгенерирована", "ok")
+        self.toast.emit(tr("Scheme generated", "Схема сгенерирована"), "ok")
 
     @Slot(str, str, result=float)
     def contrast(self, a: str, b: str) -> float:
@@ -303,17 +319,17 @@ class Backend(QObject):
         self._commit(t)
         self._baseline = copy.deepcopy(t)
         self.themeChanged.emit()
-        self.toast.emit(f"Загружена тема «{t['name']}»", "info")
+        self.toast.emit(tr(f"Loaded theme “{t['name']}”", f"Загружена тема «{t['name']}»"), "info")
 
     @Slot(str, result=str)
     def saveTheme(self, name: str) -> str:
         """Save the draft. Empty name: overwrite the current user theme, or
-        create "Тема N" when the current one is a preset."""
+        create "Theme N" when the current one is a preset."""
         try:
             overwrite = self._theme_id if self._theme_id.startswith("user:") and not name.strip() else None
             tid = self.engine.store.save(self._theme, name=name or None, theme_id=overwrite)
         except Exception as e:
-            self.toast.emit(f"Не удалось сохранить: {e}", "error")
+            self.toast.emit(tr(f"Could not save: {e}", f"Не удалось сохранить: {e}"), "error")
             return ""
         saved = self.engine.store.load(tid)
         self._theme_id = tid
@@ -321,7 +337,7 @@ class Backend(QObject):
         self._baseline = copy.deepcopy(saved)
         self.themeChanged.emit()
         self.themesChanged.emit()
-        self.toast.emit(f"Сохранено: «{saved['name']}»", "ok")
+        self.toast.emit(tr(f"Saved: “{saved['name']}”", f"Сохранено: «{saved['name']}»"), "ok")
         return tid
 
     @Slot(result=str)
@@ -330,11 +346,11 @@ class Backend(QObject):
 
     @Slot(str)
     def duplicateTheme(self, theme_id: str) -> None:
-        self._store_op(lambda: self.engine.store.duplicate(theme_id), "Тема продублирована")
+        self._store_op(lambda: self.engine.store.duplicate(theme_id), tr("Theme duplicated", "Тема продублирована"))
 
     @Slot(str, str)
     def renameTheme(self, theme_id: str, name: str) -> None:
-        self._store_op(lambda: self.engine.store.rename(theme_id, name), "Переименовано")
+        self._store_op(lambda: self.engine.store.rename(theme_id, name), tr("Renamed", "Переименовано"))
         if theme_id == self._theme_id:
             self._theme = set_value(self._theme, "name", name)
             self._baseline = set_value(self._baseline, "name", name)
@@ -342,18 +358,18 @@ class Backend(QObject):
 
     @Slot(str)
     def deleteTheme(self, theme_id: str) -> None:
-        self._store_op(lambda: self.engine.store.delete(theme_id), "Тема удалена")
+        self._store_op(lambda: self.engine.store.delete(theme_id), tr("Theme deleted", "Тема удалена"))
 
     @Slot(str, "QVariant")
     def exportTheme(self, theme_id: str, dest: Any) -> None:
-        self._store_op(lambda: self.engine.store.export(theme_id, _path_from(dest)), "Тема экспортирована")
+        self._store_op(lambda: self.engine.store.export(theme_id, _path_from(dest)), tr("Theme exported", "Тема экспортирована"))
 
     @Slot("QVariant")
     def importTheme(self, src: Any) -> None:
         def op() -> None:
             tid = self.engine.store.import_file(_path_from(src))
             self.loadTheme(tid)
-        self._store_op(op, "Тема импортирована")
+        self._store_op(op, tr("Theme imported", "Тема импортирована"))
 
     def _store_op(self, fn, ok_msg: str) -> None:
         try:
@@ -460,9 +476,9 @@ class Backend(QObject):
 
         threading.Thread(target=work, daemon=True).start()
 
-    @Property("QVariantList", constant=True)
+    @Property("QVariantList", notify=languageChanged)
     def pinterestTopics(self) -> list[dict[str, str]]:
-        return [{"key": k, "label": label} for k, label, _ in wallpapers.PIN_TOPICS]
+        return [{"key": k, "label": tr(en, ru)} for k, en, ru, _ in wallpapers.PIN_TOPICS]
 
     @Property("QVariantList", notify=pinterestFiltersChanged)
     def pinterestFilters(self) -> list[str]:
@@ -473,10 +489,12 @@ class Backend(QObject):
         self.engine.set_pinterest_filters([str(k) for k in keys])
         self.pinterestFiltersChanged.emit()
 
-    @Property(str, notify=themeChanged)
-    def themeColorName(self) -> str:
-        """Russian name of the accent colour, as the search will use it."""
-        return wallpapers.color_word(self._theme["colors"]["accent"])[1]
+    @Slot(str, result=str)
+    def colorName(self, hex_color: str) -> str:
+        """Plain name of a colour in the interface language (the search
+        itself always uses the English one)."""
+        en, ru = wallpapers.color_word(hex_color)
+        return tr(en, ru)
 
     @Slot("QVariantList", result=str)
     def pinterestSearch(self, extra: list[Any]) -> str:
@@ -487,7 +505,7 @@ class Backend(QObject):
         topic = random.choice(topics) if topics else ""
         query = wallpapers.pinterest_query(self._theme["colors"]["accent"], topic)
         self.pinterestOpen.emit(wallpapers.pinterest_search_url(query))
-        self.toast.emit(f"Pinterest: ищу «{query}»", "info")
+        self.toast.emit(tr(f"Pinterest: searching “{query}”", f"Pinterest: ищу «{query}»"), "info")
         return query
 
     @Slot(str)
@@ -499,7 +517,7 @@ class Backend(QObject):
     @Slot(str)
     def copyText(self, text: str) -> None:
         QGuiApplication.clipboard().setText(text)
-        self.toast.emit("Скопировано", "info")
+        self.toast.emit(tr("Copied", "Скопировано"), "info")
 
     def _after_pin(self, path: str, error: str, apply: bool, counted: bool = True) -> None:
         if counted:
@@ -516,16 +534,16 @@ class Backend(QObject):
         if apply:
             self.applyWallpaper(path)
         else:
-            self.toast.emit(f"Сохранено в библиотеку: {Path(path).name}", "ok")
+            self.toast.emit(tr(f"Saved to the library: {Path(path).name}", f"Сохранено в библиотеку: {Path(path).name}"), "ok")
 
     def _after_wallpaper(self, path: str, error: str) -> None:
         self._wp_busy = False
         if error:
-            self.toast.emit(f"Обои: {error}", "error")
+            self.toast.emit(tr(f"Wallpaper: {error}", f"Обои: {error}"), "error")
         else:
             self._current_wp = path
             self.setValue("wallpaper.path", path)
-            self.toast.emit(f"Обои: {Path(path).name}", "ok")
+            self.toast.emit(tr(f"Wallpaper: {Path(path).name}", f"Обои: {Path(path).name}"), "ok")
         self.wallpapersChanged.emit()
 
     # ------------------------------------------------------------ system
@@ -555,9 +573,9 @@ class Backend(QObject):
         errors = [r for r in results if r.get("error")]
         done = [r["name"] for r in results if r.get("applied")]
         if errors:
-            self.toast.emit("Ошибки: " + "; ".join(f"{r['name']}: {r['error']}" for r in errors), "error")
+            self.toast.emit(tr("Errors: ", "Ошибки: ") + "; ".join(f"{r['name']}: {r['error']}" for r in errors), "error")
         else:
-            self.toast.emit(f"Тема применена ({', '.join(done)})", "ok")
+            self.toast.emit(tr(f"Theme applied ({', '.join(done)})", f"Тема применена ({', '.join(done)})"), "ok")
         self._baseline = copy.deepcopy(self._theme)
         self.themeChanged.emit()
         self.stateChanged.emit()
@@ -589,11 +607,12 @@ class Backend(QObject):
 
     @Slot()
     def undoApply(self) -> None:
-        self._system_op(self.engine.undo, "Конфиги откатены к предыдущей версии")
+        self._system_op(self.engine.undo, tr("Configs rolled back to the previous version",
+                                                       "Конфиги откатены к предыдущей версии"))
 
     @Slot(str)
     def restoreSnapshot(self, sid: str) -> None:
-        self._system_op(lambda: self.engine.restore(sid), f"Восстановлен снимок {sid}")
+        self._system_op(lambda: self.engine.restore(sid), tr(f"Restored snapshot {sid}", f"Восстановлен снимок {sid}"))
 
     @Slot(str)
     def deleteSnapshot(self, sid: str) -> None:
@@ -604,7 +623,7 @@ class Backend(QObject):
             return
         self.snapshotsChanged.emit()
         self.stateChanged.emit()
-        self.toast.emit(f"Снимок {sid} удалён", "ok")
+        self.toast.emit(tr(f"Snapshot {sid} deleted", f"Снимок {sid} удалён"), "ok")
 
     @Slot("QVariantList")
     def deleteSnapshots(self, sids: list[str]) -> None:
@@ -615,7 +634,7 @@ class Backend(QObject):
             return
         self.snapshotsChanged.emit()
         self.stateChanged.emit()
-        self.toast.emit(f"Удалено снимков: {n}", "ok")
+        self.toast.emit(tr(f"Snapshots deleted: {n}", f"Удалено снимков: {n}"), "ok")
 
     @Slot()
     def clearSnapshots(self) -> None:
@@ -626,11 +645,12 @@ class Backend(QObject):
             return
         self.snapshotsChanged.emit()
         self.stateChanged.emit()
-        self.toast.emit(f"Удалено снимков: {n}", "ok")
+        self.toast.emit(tr(f"Snapshots deleted: {n}", f"Удалено снимков: {n}"), "ok")
 
     @Slot()
     def restoreOriginal(self) -> None:
-        self._system_op(self.engine.restore_original, "Исходные конфиги восстановлены")
+        self._system_op(self.engine.restore_original, tr("Original configs restored",
+                                                                  "Исходные конфиги восстановлены"))
 
     @Slot(str, bool)
     def setIntegrationEnabled(self, name: str, on: bool) -> None:

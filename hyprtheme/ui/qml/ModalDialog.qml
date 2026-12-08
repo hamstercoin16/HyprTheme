@@ -59,7 +59,7 @@ Popup {
             Layout.fillWidth: true
             spacing: 10
             Item { Layout.fillWidth: true }
-            AppButton { text: "Отмена"; onClicked: d.close() }
+            AppButton { text: L.t("Cancel", "Отмена"); onClicked: d.close() }
             AppButton { text: d.okText; kind: d.danger ? "danger" : "primary"; onClicked: d.accept() }
         }
     }

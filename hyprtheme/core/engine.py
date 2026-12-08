@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .. import paths
+from ..i18n import LANGUAGES, tr
 from ..integrations import Integration, all_integrations
 from . import fonts, wallpapers
 from .snapshots import SnapshotManager
@@ -161,7 +162,7 @@ class Engine:
 
     def add_wallpaper_dir(self, d: str) -> list[str]:
         if not Path(d).expanduser().is_dir():
-            raise EngineError(f"not a folder: {d}")
+            raise EngineError(tr(f"not a folder: {d}", f"это не папка: {d}"))
         return self.set_wallpaper_dirs(self.wallpaper_dirs() + [d])
 
     def ensure_wallpaper_dir(self, d: str) -> None:
@@ -175,16 +176,28 @@ class Engine:
 
     def pinterest_filters(self) -> list[str]:
         saved = self.state.get("pinterest_filters")
-        known = {k for k, _, _ in wallpapers.PIN_TOPICS}
+        known = {t[0] for t in wallpapers.PIN_TOPICS}
         return [k for k in saved if k in known] if isinstance(saved, list) else []
 
     def set_pinterest_filters(self, keys: list[str]) -> list[str]:
-        known = [k for k, _, _ in wallpapers.PIN_TOPICS]
+        known = [t[0] for t in wallpapers.PIN_TOPICS]
         clean = [k for k in known if k in keys]
         st = self.state
         st["pinterest_filters"] = clean
         _save_state(st)
         return clean
+
+    def language(self) -> str:
+        """Interface language of the editor: "en" (default) or "ru"."""
+        code = self.state.get("language")
+        return code if code in LANGUAGES else "en"
+
+    def set_language(self, code: str) -> str:
+        code = code if code in LANGUAGES else "en"
+        st = self.state
+        st["language"] = code
+        _save_state(st)
+        return code
 
     def remove_wallpaper_dir(self, d: str) -> list[str]:
         return self.set_wallpaper_dirs([x for x in self.wallpaper_dirs() if x != d])
@@ -211,9 +224,9 @@ class Engine:
         """
         p = Path(path).expanduser()
         if not p.is_file():
-            raise EngineError(f"file not found: {path}")
+            raise EngineError(tr(f"file not found: {path}", f"файл не найден: {path}"))
         if not wallpapers.is_image(p):
-            raise EngineError(f"not an image: {path}")
+            raise EngineError(tr(f"not an image: {path}", f"это не картинка: {path}"))
         st = self.state
         theme = st.get("theme")
         if transition is None:
@@ -233,8 +246,9 @@ class Engine:
         cur = self.current_wallpaper()
         pool = [w["path"] for w in self.list_wallpapers() if w["path"] != cur]
         if not pool:
-            raise EngineError("no wallpapers found: add a folder with images "
-                              "(hyprtheme wallpaper dirs add <folder>)")
+            raise EngineError(tr("no wallpapers found: add a folder with images "
+                                 "(hyprtheme wallpaper dirs add <folder>)",
+                                 "обои не найдены: добавь папку с картинками"))
         pick = random.choice(pool)
         self.set_wallpaper(pick, transition)
         return pick
@@ -254,7 +268,7 @@ class Engine:
                 return self.restore(sid, _from_undo=True)
             except Exception:
                 continue  # snapshot was pruned or deleted: go further back
-        raise EngineError("nothing to undo")
+        raise EngineError(tr("nothing to undo", "нечего отменять"))
 
     def restore(self, sid: str, _from_undo: bool = False) -> dict[str, Any]:
         manifest = self.snapshots.restore(sid)
@@ -285,7 +299,8 @@ class Engine:
         sids = list(dict.fromkeys(sids))
         for sid in sids:
             if self.snapshots.get(sid).get("pinned"):
-                raise EngineError("the original-configs snapshot cannot be deleted")
+                raise EngineError(tr("the original-configs snapshot cannot be deleted",
+                                     "снимок исходных конфигов удалить нельзя"))
         for sid in sids:
             self.snapshots.delete(sid)
         st = self.state
@@ -306,5 +321,5 @@ class Engine:
     def restore_original(self) -> dict[str, Any]:
         pinned = [s for s in self.snapshots.list() if s["pinned"]]
         if not pinned:
-            raise EngineError("HyprTheme has not changed anything yet")
+            raise EngineError(tr("HyprTheme has not changed anything yet", "HyprTheme ещё ничего не менял"))
         return self.restore(pinned[0]["id"])

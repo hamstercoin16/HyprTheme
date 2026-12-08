@@ -93,13 +93,13 @@ class StoreTests(Sandbox):
         nord = st.load(st.find("nord"))
         a = st.save(nord)
         b = st.save(nord)
-        self.assertEqual(st.load(a)["name"], "Тема 1")
-        self.assertEqual(st.load(b)["name"], "Тема 2")
+        self.assertEqual(st.load(a)["name"], "Theme 1")
+        self.assertEqual(st.load(b)["name"], "Theme 2")
         d = st.duplicate(a)
-        self.assertEqual(st.load(d)["name"], "Тема 1 (копия)")
+        self.assertEqual(st.load(d)["name"], "Theme 1 (copy)")
         out = st.export(a, self.tmp)
         imp = st.import_file(out)
-        self.assertEqual(st.load(imp)["name"], "Тема 1 (импорт)")
+        self.assertEqual(st.load(imp)["name"], "Theme 1 (import)")
         st.rename(a, "Моя")
         self.assertEqual(st.find("моя"), a)
         st.delete(a)
@@ -229,7 +229,7 @@ class CliTests(Sandbox):
             self.assertEqual(main(["history"]), 0)
             self.assertEqual(main(["undo"]), 0)
         text = out.getvalue()
-        self.assertIn("Тема 1", text)
+        self.assertIn("Theme 1", text)
         self.assertIn("✓ hyprland", text)
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(["apply", "does-not-exist"]), 1)
@@ -364,6 +364,25 @@ class PinterestSearchTests(Sandbox):
         self.assertEqual(e.pinterest_filters(), [])
         self.assertEqual(e.set_pinterest_filters(["nature", "bogus", "anime"]), ["anime", "nature"])
         self.assertEqual(e.pinterest_filters(), ["anime", "nature"])
+
+
+class LanguageTests(Sandbox):
+    def tearDown(self):
+        from hyprtheme import i18n
+        i18n.set_lang("en")
+        super().tearDown()
+
+    def test_default_english_and_saved(self):
+        from hyprtheme import i18n
+        from hyprtheme.core.engine import Engine
+        self.assertEqual(self.engine.language(), "en")
+        self.assertEqual(self.engine.set_language("de"), "en")  # unknown -> English
+        self.engine.set_language("ru")
+        self.assertEqual(Engine().language(), "ru")
+        i18n.set_lang("ru")
+        self.assertEqual(self.engine.store.next_auto_name(), "Тема 1")
+        i18n.set_lang("en")
+        self.assertEqual(self.engine.store.next_auto_name(), "Theme 1")
 
 
 class SnapshotDeleteTests(Sandbox):
