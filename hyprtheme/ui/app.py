@@ -21,6 +21,14 @@ def run() -> int:
     from .backend import Backend
 
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+    # Embedded browser for the Pinterest tab. Optional: without qt6-webengine
+    # the tab shows how to install it. Must run before QGuiApplication.
+    try:
+        from PySide6.QtWebEngineQuick import QtWebEngineQuick
+        QtWebEngineQuick.initialize()
+        web_engine = True
+    except ImportError:
+        web_engine = False
     app = QGuiApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
@@ -32,6 +40,7 @@ def run() -> int:
     backend = Backend()
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("backend", backend)
+    engine.rootContext().setContextProperty("webEngineAvailable", web_engine)
     engine.load(QUrl.fromLocalFile(str(Path(__file__).parent / "qml" / "Main.qml")))
     if not engine.rootObjects():
         return 1

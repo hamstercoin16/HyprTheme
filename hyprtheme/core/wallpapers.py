@@ -6,6 +6,8 @@ Nothing here changes the desktop; Engine.set_wallpaper() does that.
 from __future__ import annotations
 
 import os
+import re
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -78,3 +80,65 @@ def scan(dirs: list[str]) -> list[dict[str, Any]]:
                 if len(found) >= MAX_IMAGES:
                     break
     return sorted(found.values(), key=lambda e: e["mtime"], reverse=True)
+
+
+# ------------------------------------------------------------ Pinterest
+PIN_HOST = re.compile(r"^https://([a-z0-9-]+\.)*pinimg\.com/")
+# i.pinimg.com/236x/ab/cd/ef/hash.jpg -> i.pinimg.com/originals/ab/cd/ef/hash.jpg
+PIN_SIZE = re.compile(r"(pinimg\.com)/(?:\d+x\d*|\d+x)/")
+MAX_DOWNLOAD = 64 * 1024 * 1024
+
+
+def pinterest_dir() -> Path:
+    return pictures_dir() / "Pinterest"
+
+
+def pinterest_candidates(url: str) -> list[str]:
+    """Image URLs to try, best first: the original upload, then *url* itself."""
+    full = PIN_SIZE.sub(r"\1/originals/", url, count=1)
+    return [full, url] if full != url else [url]
+
+
+def _ext_for(content_type: str, url: str) -> str:
+    ct = content_type.split(";")[0].strip().lower()
+    by_type = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+               "image/gif": ".gif", "image/avif": ".avif", "image/bmp": ".bmp"}
+    if ct in by_type:
+        return by_type[ct]
+    suffix = Path(url.split("?")[0]).suffix.lower()
+    return suffix if suffix in IMAGE_EXT else ".jpg"
+
+
+def download_pinterest(url: str, dest: Path | None = None) -> Path:
+    """Save a Pinterest image (largest size available) into *dest* and return
+    its path. Already downloaded images are not fetched again."""
+    if not PIN_HOST.match(url):
+        raise ValueError("это не картинка Pinterest (ожидался адрес pinimg.com)")
+    dest = dest or pinterest_dir()
+    dest.mkdir(parents=True, exist_ok=True)
+    stem = Path(url.split("?")[0]).stem or "pin"
+    for old in dest.glob(stem + ".*"):
+        if is_image(old):
+            return old
+    last: Exception | None = None
+    for cand in pinterest_candidates(url):
+        req = urllib.request.Request(cand, headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64)",
+            "Referer": "https://www.pinterest.com/"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                ctype = r.headers.get("Content-Type", "")
+                if not ctype.startswith("image/"):
+                    raise ValueError(f"сервер вернул не картинку ({ctype or 'без типа'})")
+                data = r.read(MAX_DOWNLOAD + 1)
+                if len(data) > MAX_DOWNLOAD:
+                    raise ValueError("картинка слишком большая")
+        except Exception as e:  # try the next size
+            last = e
+            continue
+        out = dest / (stem + _ext_for(ctype, cand))
+        tmp = out.with_suffix(out.suffix + ".part")
+        tmp.write_bytes(data)
+        tmp.replace(out)
+        return out
+    raise ValueError(f"не удалось скачать: {last}")

@@ -164,6 +164,15 @@ class Engine:
             raise EngineError(f"not a folder: {d}")
         return self.set_wallpaper_dirs(self.wallpaper_dirs() + [d])
 
+    def ensure_wallpaper_dir(self, d: str) -> None:
+        """Make sure images under *d* show up in the library."""
+        target = Path(d).expanduser().resolve()
+        for x in self.wallpaper_dirs():
+            root = Path(x).expanduser().resolve()
+            if target == root or root in target.parents:
+                return
+        self.add_wallpaper_dir(str(target))
+
     def remove_wallpaper_dir(self, d: str) -> list[str]:
         return self.set_wallpaper_dirs([x for x in self.wallpaper_dirs() if x != d])
 

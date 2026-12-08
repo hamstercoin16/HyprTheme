@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtGui import QFontDatabase, QGuiApplication
 
-from ..core import color, fonts
+from ..core import color, fonts, wallpapers
 from ..core.engine import Engine
 from ..core.theme import BEZIERS, WINDOW_STYLES, WORKSPACE_STYLES, normalize_theme, set_value
 
@@ -43,6 +43,8 @@ class Backend(QObject):
     applied = Signal("QVariantList")  # integration results
     wallpapersChanged = Signal()
     _wallpaperDone = Signal(str, str)  # path, error ("" = ok); from a worker thread
+    _pinDone = Signal(str, str, bool)  # path, error, apply; from a worker thread
+    pinBusyChanged = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -69,6 +71,8 @@ class Backend(QObject):
         self._wp_busy = False
         self._current_wp = ""
         self._wallpaperDone.connect(self._after_wallpaper)
+        self._pin_busy = 0
+        self._pinDone.connect(self._after_pin)
 
     # ------------------------------------------------------------ properties
     @Property("QVariantMap", notify=themeChanged)
@@ -427,6 +431,59 @@ class Backend(QObject):
                 self._wallpaperDone.emit("", str(e))
 
         threading.Thread(target=work, daemon=True).start()
+
+    # ------------------------------------------------------------ Pinterest
+    @Property(bool, notify=pinBusyChanged)
+    def pinBusy(self) -> bool:
+        return self._pin_busy > 0
+
+    @Property(str, constant=True)
+    def pinterestDir(self) -> str:
+        return str(wallpapers.pinterest_dir())
+
+    @Slot(str, bool)
+    def savePinterestImage(self, url: str, apply: bool) -> None:
+        """Download a Pinterest image (original size) into the library;
+        with *apply* also put it on the desktop."""
+        self._pin_busy += 1
+        self.pinBusyChanged.emit()
+
+        def work() -> None:
+            try:
+                path = wallpapers.download_pinterest(url)
+                self._pinDone.emit(str(path), "", apply)
+            except Exception as e:
+                self._pinDone.emit("", str(e), apply)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot(str)
+    def pinterestDownloaded(self, path: str) -> None:
+        """A file saved by the browser's own download flow."""
+        if wallpapers.is_image(Path(path)):
+            self._after_pin(path, "", False, counted=False)
+
+    @Slot(str)
+    def copyText(self, text: str) -> None:
+        QGuiApplication.clipboard().setText(text)
+        self.toast.emit("Скопировано", "info")
+
+    def _after_pin(self, path: str, error: str, apply: bool, counted: bool = True) -> None:
+        if counted:
+            self._pin_busy -= 1
+            self.pinBusyChanged.emit()
+        if error:
+            self.toast.emit(f"Pinterest: {error}", "error")
+            return
+        try:
+            self.engine.ensure_wallpaper_dir(str(Path(path).parent))
+        except Exception as e:
+            self.toast.emit(str(e), "error")
+        self.refreshWallpapers()
+        if apply:
+            self.applyWallpaper(path)
+        else:
+            self.toast.emit(f"Сохранено в библиотеку: {Path(path).name}", "ok")
 
     def _after_wallpaper(self, path: str, error: str) -> None:
         self._wp_busy = False

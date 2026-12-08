@@ -16,9 +16,11 @@ ApplicationWindow {
     readonly property bool compactNav: width < 1180
     readonly property bool sidePreview: width >= 1280
     property int pageIndex: 0
+    // The Pinterest browser needs the width more than the preview does.
+    readonly property bool browserPage: navItems[pageIndex][1] === "Pinterest"
 
     readonly property var navItems: [
-        ["◐", "Color Studio"], ["Aa", "Typography"], ["▢", "Appearance"], ["▦", "Обои"], ["≋", "Animations"],
+        ["◐", "Color Studio"], ["Aa", "Typography"], ["▢", "Appearance"], ["▦", "Обои"], ["P", "Pinterest"], ["≋", "Animations"],
         ["★", "Presets"], ["⧉", "Интеграции"], ["↺", "История"]
     ]
 
@@ -246,6 +248,7 @@ ApplicationWindow {
                     TypographyPage {}
                     AppearancePage {}
                     WallpapersPage {}
+                    PinterestPage {}
                     AnimationsPage {}
                     PresetsPage { onSaveRequested: saveDialog.open() }
                     IntegrationsPage {}
@@ -260,7 +263,7 @@ ApplicationWindow {
 
             // ---- live preview (side)
             Rectangle {
-                visible: win.sidePreview
+                visible: win.sidePreview && !win.browserPage
                 Layout.fillHeight: true
                 Layout.preferredWidth: Math.min(640, win.width * 0.4)
                 radius: 22

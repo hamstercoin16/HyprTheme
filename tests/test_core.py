@@ -287,6 +287,57 @@ class WallpaperTests(Sandbox):
         self.assertEqual(main(["wallpaper"]), 0)
         self.assertEqual(main(["wallpaper", "dirs", "add"]), 2)
 
+
+class PinterestTests(Sandbox):
+    THUMB = "https://i.pinimg.com/236x/ab/cd/ef/abcdef123.jpg"
+
+    def test_candidates_prefer_originals(self):
+        from hyprtheme.core import wallpapers
+        self.assertEqual(wallpapers.pinterest_candidates(self.THUMB),
+                         ["https://i.pinimg.com/originals/ab/cd/ef/abcdef123.jpg", self.THUMB])
+        orig = "https://i.pinimg.com/originals/ab/cd/ef/abcdef123.jpg"
+        self.assertEqual(wallpapers.pinterest_candidates(orig), [orig])
+
+    def test_download_falls_back_and_reuses_file(self):
+        import io
+        import urllib.error
+        from unittest import mock
+        from hyprtheme.core import wallpapers
+
+        calls = []
+
+        class Resp(io.BytesIO):
+            headers = {"Content-Type": "image/png"}
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def fake(req, timeout=0):
+            calls.append(req.full_url)
+            if "/originals/" in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 403, "no", {}, None)
+            return Resp(b"png-bytes")
+
+        with mock.patch("urllib.request.urlopen", fake):
+            p = wallpapers.download_pinterest(self.THUMB)
+            again = wallpapers.download_pinterest(self.THUMB)
+        self.assertEqual(p, self.tmp / "Pictures/Pinterest/abcdef123.png")
+        self.assertEqual(p.read_bytes(), b"png-bytes")
+        self.assertEqual(again, p)
+        self.assertEqual(len(calls), 2)  # originals failed, thumbnail used, second call cached
+        with self.assertRaises(ValueError):
+            wallpapers.download_pinterest("https://example.com/a.jpg")
+
+    def test_ensure_wallpaper_dir(self):
+        e = self.engine
+        (self.tmp / "Pictures/Pinterest").mkdir(parents=True)
+        (self.tmp / "other").mkdir()
+        e.set_wallpaper_dirs([str(self.tmp / "Pictures")])
+        e.ensure_wallpaper_dir(str(self.tmp / "Pictures/Pinterest"))  # already covered
+        self.assertEqual(e.wallpaper_dirs(), [str(self.tmp / "Pictures")])
+        e.ensure_wallpaper_dir(str(self.tmp / "other"))
+        self.assertEqual(e.wallpaper_dirs(), [str(self.tmp / "Pictures"), str((self.tmp / "other").resolve())])
+
+
 class SnapshotDeleteTests(Sandbox):
     def test_delete_and_clear_keep_original(self):
         from hyprtheme.core.engine import EngineError
