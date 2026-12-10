@@ -171,7 +171,7 @@ Page {
 
     GlassCard {
         title: L.t("Terminal: 16 ANSI colours", "Терминал — 16 цветов ANSI")
-        subtitle: L.t("Used by Kitty and Alacritty. In automatic mode they are derived from the theme palette.", "Используются в Kitty и Alacritty. В автоматическом режиме выводятся из палитры темы.")
+        subtitle: L.t("Used by every terminal: Kitty, Alacritty, Foot, Ghostty, WezTerm, Konsole and others. In automatic mode they are derived from the theme palette.", "Используются во всех терминалах: Kitty, Alacritty, Foot, Ghostty, WezTerm, Konsole и других. В автоматическом режиме выводятся из палитры темы.")
         BigSwitch {
             label: L.t("Automatically from the palette", "Автоматически из палитры")
             checked: Style.t.terminal.length === 0

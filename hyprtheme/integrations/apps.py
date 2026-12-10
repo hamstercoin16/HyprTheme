@@ -93,6 +93,7 @@ window#waybar {{
 
 class Kitty(Integration):
     name = "kitty"
+    group = "terminal"
     title = "Kitty"
     binary = "kitty"
 
@@ -151,6 +152,7 @@ class Kitty(Integration):
 
 class Alacritty(Integration):
     name = "alacritty"
+    group = "terminal"
     title = "Alacritty"
     binary = "alacritty"
 

@@ -75,7 +75,8 @@ class Engine:
     def status(self) -> list[dict[str, Any]]:
         en = self.enabled()
         return [{"name": i.name, "title": i.title, "available": i.available(),
-                 "enabled": en[i.name], "binary": i.binary} for i in self.integrations]
+                 "enabled": en[i.name], "binary": i.binary,
+                 "group": i.group} for i in self.integrations]
 
     # ------------------------------------------------------------ apply
     def _selected(self, only: Iterable[str] | None) -> list[Integration]:
@@ -254,6 +255,21 @@ class Engine:
         return pick
 
     # ------------------------------------------------------------ rollback
+    def terminal_choices(self) -> list[dict[str, Any]]:
+        from ..integrations import default_terminal
+        return default_terminal.choices()
+
+    def set_default_terminal(self, tid: str) -> dict[str, Any]:
+        """Make *tid* the system terminal; the edited files are snapshotted
+        first so the change shows up in history and can be restored."""
+        from ..integrations import default_terminal
+        st = self.state
+        self.snapshots.create(default_terminal.files(), f"terminal → {tid}", st.get("theme"))
+        try:
+            return default_terminal.set_default(tid)
+        except ValueError as e:
+            raise EngineError(str(e)) from e
+
     def can_undo(self) -> bool:
         return bool(self.state.get("undo"))
 

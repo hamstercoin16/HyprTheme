@@ -139,7 +139,11 @@ def cmd_doctor(a) -> int:
     for s in e.status():
         state = "on " if s["enabled"] else "off"
         avail = "found" if s["available"] else "not found → skipped"
-        print(f"  [{state}] {s['title']:<14} {avail}")
+        print(f"  [{state}] {s['title']:<18} {avail}")
+    from .integrations.terminals import detected_terminals
+    other = detected_terminals()
+    if other:
+        print(f"Other terminals (colours via 'Any terminal'): {', '.join(other)}")
     print(f"Fonts installed: {len(fonts.installed())}")
     return 0
 

@@ -204,6 +204,65 @@ class EngineTests(Sandbox):
         self.assertEqual(self.cfg("alacritty/alacritty.toml").read_text(), user)
 
 
+class TerminalTests(Sandbox):
+    def test_new_terminals_written_and_undone(self):
+        (self.tmp / ".bashrc").write_text("alias ll='ls -l'\n")
+        self.cfg("ghostty").mkdir()
+        self.cfg("ghostty/config").write_text("font-size = 12\n")
+        home_before = {p: p.read_bytes() for p in self.tmp.rglob("*")
+                       if p.is_file() and "hyprtheme" not in p.parts[-3:-1] and ".local" not in p.parts}
+        self.engine.apply(self.engine.store.load("builtin:nord"))
+
+        foot = self.cfg("foot/foot.ini").read_text()
+        self.assertIn("[main]\ninclude=", foot)
+        theme = self.cfg("foot/hyprtheme.ini").read_text()
+        self.assertIn("background=2e3440", theme)
+        self.assertIn("bright7=eceff4", theme)
+        self.assertFalse(self.cfg("foot/.hyprtheme-probe.ini").exists())
+
+        gh = self.cfg("ghostty/config").read_text()
+        self.assertTrue(gh.startswith("font-size = 12\n"))
+        self.assertIn("config-file = ?", gh)
+        self.assertIn("palette = 15=#eceff4", self.cfg("ghostty/hyprtheme").read_text())
+
+        self.assertIn('require("hyprtheme")(config)', self.cfg("wezterm/wezterm.lua").read_text())
+        self.assertIn('background = "#2e3440"', self.cfg("wezterm/hyprtheme.lua").read_text())
+
+        kdir = self.tmp / ".local/share/konsole"
+        self.assertIn("ColorScheme=HyprTheme", (kdir / "HyprTheme.profile").read_text())
+        self.assertIn("Color=46,52,64", (kdir / "HyprTheme.colorscheme").read_text())
+        self.assertIn("DefaultProfile=HyprTheme.profile", self.cfg("konsolerc").read_text())
+
+        rc = (self.tmp / ".bashrc").read_text()
+        self.assertTrue(rc.startswith("alias ll='ls -l'\n"))
+        self.assertIn("terminal-sequences", rc)
+        self.assertFalse((self.tmp / ".zshrc").exists())
+
+        self.engine.undo()
+        after = {p: p.read_bytes() for p in self.tmp.rglob("*")
+                 if p.is_file() and "hyprtheme" not in p.parts[-3:-1] and ".local" not in p.parts}
+        self.assertEqual(after, home_before)
+
+    def test_user_wezterm_and_konsole_profile_untouched(self):
+        self.cfg("wezterm").mkdir()
+        user = 'local config = {}\nconfig.font_size = 13\nreturn config\n'
+        self.cfg("wezterm/wezterm.lua").write_text(user)
+        self.cfg("konsolerc").write_text("[Desktop Entry]\nDefaultProfile=Mine.profile\n")
+        res = self.engine.apply(self.engine.store.load("builtin:nord"))
+        self.assertEqual(self.cfg("wezterm/wezterm.lua").read_text(), user)
+        self.assertTrue(self.cfg("wezterm/hyprtheme.lua").exists())
+        wez = next(r for r in res["results"] if r["name"] == "wezterm")
+        self.assertIn('require("hyprtheme")', wez["live"])
+        self.assertEqual(self.cfg("konsolerc").read_text(), "[Desktop Entry]\nDefaultProfile=Mine.profile\n")
+
+    def test_osc_sequences(self):
+        from hyprtheme.core.theme import normalize_theme
+        from hyprtheme.integrations.terminals import osc_sequences
+        seq = osc_sequences(normalize_theme(self.engine.store.load("builtin:nord")))
+        self.assertIn("\033]4;15;#eceff4\033\\", seq)
+        self.assertIn("\033]11;#2e3440\033\\", seq)
+
+
 class ReapplyTests(Sandbox):
     def test_reapply_writes_nothing(self):
         self.engine.apply(self.engine.store.load("builtin:nord"))
@@ -440,6 +499,51 @@ class SnapshotDeleteTests(Sandbox):
         self.assertEqual(main(["history", "delete"]), 2)
         self.assertEqual(main(["history", "clear"]), 0)
         self.assertEqual(len(e.snapshots.list()), 1)
+
+
+class DefaultTerminalTests(Sandbox):
+    def _which(self, installed):
+        return mock.patch("hyprtheme.integrations.default_terminal.which",
+                          lambda c: f"/usr/bin/{c}" if c in installed else None)
+
+    def test_bind_fallback_and_xdg_list(self):
+        from hyprtheme.integrations import default_terminal as dt
+        with self._which({"kitty", "foot"}):
+            self.assertEqual(dt.current(), "kitty")
+            ids = [c["id"] for c in dt.choices()]
+            self.assertEqual(ids, ["kitty", "foot"])
+            res = dt.set_default("foot")
+            self.assertTrue(res["hyprland"])
+            self.assertEqual(dt.current(), "foot")
+        lua = (self.tmp / ".config/hypr/hyprland.lua").read_text()
+        self.assertIn('hl.dsp.exec_cmd("foot")', lua)
+        self.assertIn("border_size = 2", lua)
+        xdg = (self.tmp / ".config/xdg-terminals.list").read_text()
+        self.assertEqual(xdg.splitlines()[0], "org.codeberg.dnkl.foot.desktop")
+
+    def test_lua_variable_is_rewritten(self):
+        from hyprtheme.integrations import default_terminal as dt
+        p = self.tmp / ".config/hypr/hyprland.lua"
+        p.write_text('local terminal = "kitty"\nhl.bind("SUPER + Q", hl.dsp.exec_cmd(terminal))\n')
+        with self._which({"kitty", "alacritty"}):
+            from hyprtheme.core.engine import Engine
+            e = Engine()
+            e.set_default_terminal("alacritty")
+            self.assertEqual(dt.current(), "alacritty")
+        self.assertTrue(p.read_text().startswith('local terminal = "alacritty"'))
+        self.assertEqual(len(e.snapshots.list()), 1)
+
+    def test_conf_variable_and_uninstalled(self):
+        from hyprtheme.integrations import default_terminal as dt
+        hypr = self.tmp / ".config/hypr"
+        (hypr / "hyprland.lua").unlink()
+        (hypr / "hyprland.conf").write_text("$terminal = kitty  # mine\nbind = SUPER, Q, exec, $terminal\n")
+        with self._which({"kitty", "wezterm"}):
+            with self.assertRaises(ValueError):
+                dt.set_default("foot")
+            dt.set_default("wezterm")
+            self.assertEqual(dt.current(), "wezterm")
+        self.assertIn("$terminal = wezterm  # mine", (hypr / "hyprland.conf").read_text())
 
 
 if __name__ == "__main__":

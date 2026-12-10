@@ -129,11 +129,13 @@ class Integration:
     name        short id, shown in UI
     title       human readable
     binary      executable that must exist for the integration to run
+    group       UI grouping ("terminal" for terminals, "" otherwise)
     """
 
     name = ""
     title = ""
     binary = ""
+    group = ""
 
     def available(self) -> bool:
         return bool(self.binary and which(self.binary))

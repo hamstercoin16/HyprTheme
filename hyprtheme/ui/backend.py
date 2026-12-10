@@ -40,6 +40,7 @@ class Backend(QObject):
     themesChanged = Signal()
     snapshotsChanged = Signal()
     integrationsChanged = Signal()
+    terminalChanged = Signal()
     stateChanged = Signal()
     busyChanged = Signal()
     toast = Signal(str, str)          # message, kind: info | ok | error
@@ -159,6 +160,25 @@ class Backend(QObject):
     @Property("QVariantList", notify=integrationsChanged)
     def integrations(self) -> list[dict[str, Any]]:
         return self.engine.status()
+
+    @Property("QVariantList", notify=terminalChanged)
+    def terminalChoices(self) -> list[dict[str, Any]]:
+        return self.engine.terminal_choices()
+
+    @Slot(str)
+    def setDefaultTerminal(self, tid: str) -> None:
+        try:
+            res = self.engine.set_default_terminal(tid)
+        except Exception as e:
+            self.toast.emit(str(e), "error")
+            return
+        self.terminalChanged.emit()
+        self.snapshotsChanged.emit()
+        if res["hyprland"]:
+            self.toast.emit(tr(f"Default terminal: {tid}", f"Терминал по умолчанию: {tid}"), "ok")
+        else:
+            self.toast.emit(tr(f"{tid} set for xdg-terminal-exec; no terminal variable found in the Hyprland config",
+                               f"{tid} задан для xdg-terminal-exec; переменная терминала в конфиге Hyprland не найдена"), "info")
 
     @Property("QVariantList", constant=True)
     def fontFamilies(self) -> list[str]:
