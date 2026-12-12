@@ -19,6 +19,48 @@ Page {
         Item { Layout.fillWidth: true }
     }
 
+    GlassCard {
+        title: L.t("Scheme code", "Код схемы")
+        subtitle: L.t("Everything in one line: colours, terminal palette, fonts, appearance, animations, wallpaper, GTK, the default terminal and which integrations are on. Same settings, same code. Share it, paste someone else's to load their setup.",
+                      "Всё в одной строке: цвета, палитра терминала, шрифты, оформление, анимации, обои, GTK, терминал по умолчанию и какие интеграции включены. Одинаковые настройки — одинаковый код. Делись им или вставь чужой, чтобы загрузить чужой сетап.")
+        headerRight: AppButton { kind: "primary"; icon: "⧉"; text: L.t("Copy", "Копировать"); onClicked: backend.copyText(backend.shareCode) }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: codeText.implicitHeight + 20
+            radius: Style.radiusSm
+            color: Qt.rgba(0, 0, 0, 0.25)
+            border.width: 1; border.color: Style.stroke
+            TextEdit {
+                id: codeText
+                x: 12; y: 10
+                width: parent.width - 24
+                text: backend.shareCode
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.WrapAnywhere
+                color: Style.sub
+                selectionColor: Style.alpha(Style.accent, 0.5)
+                font.family: "monospace"; font.pixelSize: 12
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            Field {
+                id: codeIn
+                Layout.fillWidth: true
+                font.family: "monospace"
+                placeholderText: L.t("Paste a code: HT1-…", "Вставь код: HT1-…")
+                onTextChanged: value = text  // keep pasted text when focus leaves
+                onAccepted: load()
+                function load() { if (text.trim() && backend.loadCode(text)) { value = ""; text = "" } }
+            }
+            AppButton { icon: "📋"; tip: L.t("Paste from clipboard", "Вставить из буфера"); onClicked: codeIn.text = backend.clipboardText() }
+            AppButton { icon: "⇣"; text: L.t("Load", "Загрузить"); enabledState: codeIn.text.trim() !== ""; onClicked: codeIn.load() }
+        }
+    }
+
     component Section: Text { color: Style.sub; font.pixelSize: 13; font.weight: Font.DemiBold; topPadding: 6 }
 
     component ThemeCard: Rectangle {

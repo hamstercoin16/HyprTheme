@@ -123,6 +123,39 @@ def cmd_import(a) -> int:
     return 0
 
 
+def cmd_code(a) -> int:
+    from pathlib import Path
+    from .core import sharecode
+    from .core.engine import EngineError
+    e = _engine()
+    if not a.code:
+        t = e.current_theme()
+        if not t:
+            print("No theme applied by HyprTheme yet.")
+            return 1
+        print(e.share_code(t))
+        return 0
+    try:
+        d = sharecode.decode(" ".join(a.code))
+    except sharecode.CodeError as err:
+        raise EngineError(f"bad scheme code: {err}") from err
+    theme = d["theme"]
+    wp = theme["wallpaper"]["path"]
+    if wp and not Path(wp).expanduser().is_file():
+        cur = e.current_theme()
+        theme["wallpaper"]["path"] = cur["wallpaper"]["path"] if cur else ""
+    res = e.adopt_code_settings(d)
+    if res["terminal"]:
+        print(f"Default terminal: {res['terminal']}")
+    if res["terminal_missing"]:
+        print(f"{res['terminal_missing']} is not installed, default terminal left as is")
+    if res["toggled"]:
+        print("Integrations switched: " + ", ".join(res["toggled"]))
+    print(f"Applying {theme['name']}…")
+    _print_results(e.apply(theme))
+    return 0
+
+
 def cmd_delete(a) -> int:
     e = _engine()
     e.store.delete(e.store.find(a.theme))
@@ -231,6 +264,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("import", help="import a theme JSON file")
     s.add_argument("file")
     s.set_defaults(fn=cmd_import)
+    s = sub.add_parser("code", help="print the scheme code of the applied setup, or apply one")
+    s.add_argument("code", nargs="*", help="a code like HT1-…; omit to print the current one")
+    s.set_defaults(fn=cmd_code)
     s = sub.add_parser("delete", help="delete a saved theme")
     s.add_argument("theme")
     s.set_defaults(fn=cmd_delete)

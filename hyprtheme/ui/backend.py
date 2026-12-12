@@ -19,7 +19,7 @@ from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QFontDatabase, QGuiApplication
 
 from .. import i18n
-from ..core import color, fonts, wallpapers
+from ..core import color, fonts, sharecode, wallpapers
 from ..core.engine import Engine
 from ..core.theme import BEZIERS, WINDOW_STYLES, WORKSPACE_STYLES, normalize_theme, set_value
 from ..i18n import tr
@@ -52,6 +52,7 @@ class Backend(QObject):
     pinterestFiltersChanged = Signal()
     pinterestOpen = Signal(str)       # search URL for the Pinterest tab
     languageChanged = Signal()
+    shareCodeChanged = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -81,6 +82,13 @@ class Backend(QObject):
         self._wallpaperDone.connect(self._after_wallpaper)
         self._pin_busy = 0
         self._pinDone.connect(self._after_pin)
+        self._term_id: str | None = None
+        self.terminalChanged.connect(self._forget_terminal)  # before the code is re-read
+        for sig in (self.themeChanged, self.integrationsChanged, self.terminalChanged):
+            sig.connect(self.shareCodeChanged)
+
+    def _forget_terminal(self) -> None:
+        self._term_id = None
 
     # ------------------------------------------------------------ properties
     @Property("QVariantMap", notify=themeChanged)
@@ -164,6 +172,58 @@ class Backend(QObject):
     @Property("QVariantList", notify=terminalChanged)
     def terminalChoices(self) -> list[dict[str, Any]]:
         return self.engine.terminal_choices()
+
+    # ------------------------------------------------------------ scheme codes
+    @Property(str, notify=shareCodeChanged)
+    def shareCode(self) -> str:
+        """Code of the draft in the editor + terminal + integration switches."""
+        if self._term_id is None:
+            self._term_id = self.engine.current_terminal_id()
+        disabled = [n for n, on in self.engine.enabled().items() if not on]
+        return sharecode.encode(self._theme, self._term_id, disabled)
+
+    @Slot(str)
+    def copyText(self, text: str) -> None:
+        QGuiApplication.clipboard().setText(text)
+        self.toast.emit(tr("Copied", "Скопировано"), "ok")
+
+    @Slot(result=str)
+    def clipboardText(self) -> str:
+        return QGuiApplication.clipboard().text()
+
+    @Slot(str, result=bool)
+    def loadCode(self, code: str) -> bool:
+        """Put the scheme from *code* into the editor (unsaved draft, apply
+        to see it) and take over its terminal and integration switches."""
+        try:
+            d = sharecode.decode(code)
+        except sharecode.CodeError as e:
+            self.toast.emit(tr(f"Bad scheme code: {e}", f"Неверный код схемы: {e}"), "error")
+            return False
+        theme = d["theme"]
+        wp = theme["wallpaper"]["path"]
+        if wp and not Path(wp).expanduser().is_file():  # someone else's file: keep ours
+            theme["wallpaper"]["path"] = self._theme["wallpaper"]["path"]
+        try:
+            res = self.engine.adopt_code_settings(d)
+        except Exception as e:
+            self.toast.emit(str(e), "error")
+            res = {"terminal": "", "terminal_missing": "", "toggled": []}
+        self._theme_id = ""
+        self._commit(theme)
+        self._term_id = None
+        self.integrationsChanged.emit()
+        self.terminalChanged.emit()
+        if res["terminal"]:
+            self.snapshotsChanged.emit()
+        msg = tr(f"Scheme “{theme['name']}” loaded — press Apply", f"Схема «{theme['name']}» загружена — нажми «Применить»")
+        if res["terminal"]:
+            msg += tr(f"; terminal: {res['terminal']}", f"; терминал: {res['terminal']}")
+        if res["terminal_missing"]:
+            msg += tr(f"; {res['terminal_missing']} is not installed, terminal left as is",
+                      f"; {res['terminal_missing']} не установлен, терминал оставлен прежним")
+        self.toast.emit(msg, "ok")
+        return True
 
     @Slot(str)
     def setDefaultTerminal(self, tid: str) -> None:

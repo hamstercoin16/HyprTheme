@@ -546,5 +546,65 @@ class DefaultTerminalTests(Sandbox):
         self.assertIn("$terminal = wezterm  # mine", (hypr / "hyprland.conf").read_text())
 
 
+class ShareCodeTests(Sandbox):
+    def test_round_trip_every_preset(self):
+        from hyprtheme.core import sharecode
+        from hyprtheme.core.engine import Engine
+        e = Engine()
+        for t in e.store.list():
+            theme = e.store.load(t["id"])
+            code = sharecode.encode(theme, "foot", ["wofi", "rofi"])
+            self.assertTrue(code.startswith("HT1-"))
+            self.assertEqual(code, sharecode.encode(theme, "foot", ["rofi", "wofi"]))  # deterministic
+            d = sharecode.decode(code)
+            self.assertEqual(d["theme"], theme)
+            self.assertEqual(d["terminal"], "foot")
+            self.assertEqual(d["disabled"], ["rofi", "wofi"])
+
+    def test_fields_cover_the_schema(self):
+        from hyprtheme.core import sharecode
+        from hyprtheme.core.theme import DEFAULT_THEME
+
+        def flat(d, p=""):
+            for k, v in d.items():
+                q = f"{p}.{k}" if p else k
+                if isinstance(v, dict):
+                    yield from flat(v, q)
+                elif k != "schema":
+                    yield q
+        self.assertEqual(set(flat(DEFAULT_THEME)), set(sharecode.FIELDS))
+
+    def test_damaged_codes_are_rejected(self):
+        from hyprtheme.core import sharecode
+        from hyprtheme.core.theme import DEFAULT_THEME
+        code = sharecode.encode(DEFAULT_THEME)
+        self.assertEqual(sharecode.decode(" " + code.replace("-", "-\n", 2) + " ")["theme"]["name"], "Untitled")
+        i = len(code) - 3
+        typo = code[:i] + ("2" if code[i] != "2" else "3") + code[i + 1:]
+        for bad in ("", "hello", "HT9-abcde", typo, code + "0"):
+            with self.assertRaises(sharecode.CodeError):
+                sharecode.decode(bad)
+
+    def test_adopt_terminal_and_integrations(self):
+        from hyprtheme.core import sharecode
+        from hyprtheme.core.engine import Engine
+        from hyprtheme.integrations import default_terminal as dt
+        with mock.patch("hyprtheme.integrations.default_terminal.which",
+                        lambda c: f"/usr/bin/{c}" if c in {"kitty", "foot"} else None):
+            e = Engine()
+            e.set_enabled("waybar", False)
+            res = e.adopt_code_settings(sharecode.decode(sharecode.encode(e.store.load("builtin:nord"), "foot", ["kitty"])))
+            self.assertEqual(res["terminal"], "foot")
+            self.assertEqual(dt.current(), "foot")
+            self.assertEqual(sorted(res["toggled"]), ["kitty", "waybar"])
+            self.assertFalse(e.enabled()["kitty"])
+            self.assertTrue(e.enabled()["waybar"])
+            self.assertEqual(e.share_code(e.store.load("builtin:nord")),
+                             sharecode.encode(e.store.load("builtin:nord"), "foot", ["kitty"]))
+            res = e.adopt_code_settings({"theme": {}, "terminal": "ghostty", "disabled": []})
+            self.assertEqual(res["terminal_missing"], "ghostty")
+            self.assertEqual(dt.current(), "foot")
+
+
 if __name__ == "__main__":
     unittest.main()

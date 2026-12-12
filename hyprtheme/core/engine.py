@@ -18,7 +18,7 @@ from typing import Any, Iterable
 from .. import paths
 from ..i18n import LANGUAGES, tr
 from ..integrations import Integration, all_integrations
-from . import fonts, wallpapers
+from . import fonts, sharecode, wallpapers
 from .snapshots import SnapshotManager
 from .store import ThemeStore
 from .theme import normalize_theme
@@ -269,6 +269,42 @@ class Engine:
             return default_terminal.set_default(tid)
         except ValueError as e:
             raise EngineError(str(e)) from e
+
+    def current_terminal_id(self) -> str:
+        cur = [c for c in self.terminal_choices() if c["current"]]
+        return str(cur[0]["id"]) if cur else ""
+
+    # ------------------------------------------------------------ scheme codes
+    def share_code(self, theme: dict[str, Any]) -> str:
+        """Code for *theme* + default terminal + switched-off integrations."""
+        disabled = [n for n, on in self.enabled().items() if not on]
+        return sharecode.encode(theme, self.current_terminal_id(), disabled)
+
+    def adopt_code_settings(self, decoded: dict[str, Any]) -> dict[str, Any]:
+        """Take over the non-theme part of a decoded code: integration
+        switches and the default terminal (only if it is installed here).
+        Returns {"terminal": id or "", "terminal_missing": id or "", "toggled": [...]}."""
+        out: dict[str, Any] = {"terminal": "", "terminal_missing": "", "toggled": []}
+        names = {i.name for i in self.integrations}
+        off = set(decoded["disabled"]) & names
+        en = self.enabled()
+        st = self.state
+        for n in names:
+            want = n not in off
+            if en[n] != want:
+                st.setdefault("enabled", {})[n] = want
+                out["toggled"].append(n)
+        if out["toggled"]:
+            _save_state(st)
+        tid = decoded["terminal"]
+        if tid and tid != self.current_terminal_id():
+            ids = {str(c["id"]) for c in self.terminal_choices() if c["installed"]}
+            if tid in ids:
+                self.set_default_terminal(tid)
+                out["terminal"] = tid
+            else:
+                out["terminal_missing"] = tid
+        return out
 
     def can_undo(self) -> bool:
         return bool(self.state.get("undo"))
