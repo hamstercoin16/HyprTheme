@@ -7,11 +7,12 @@ import QtQuick.Layouts
 Page {
     id: page
     title: L.t("Wallpapers", "Обои")
-    subtitle: L.t("Clicking a picture puts it on the desktop right away, without “Apply” and without config snapshots. The chosen wallpaper is kept in the theme and comes back after a reboot.", "Клик по картинке сразу ставит её на рабочий стол, без «Применить» и без снимков конфигов. Выбранные обои запоминаются в теме и возвращаются после перезагрузки.")
+    subtitle: L.t("Clicking a picture puts it on the desktop right away, without “Apply” and without config snapshots. GIFs play as animated wallpapers. The chosen wallpaper is kept in the theme and comes back after a reboot.", "Клик по картинке сразу ставит её на рабочий стол, без «Применить» и без снимков конфигов. GIF ставятся живыми, анимированными обоями. Выбранные обои запоминаются в теме и возвращаются после перезагрузки.")
 
     readonly property bool fx: GraphicsInfo.api !== GraphicsInfo.Software
     readonly property string current: backend.currentWallpaper
     property string folder: ""      // "" = all folders
+    property string kind: ""        // "" = everything, "gif" = animated only, "still" = pictures only
     property int shown: 120         // tiles rendered; grows with "Показать ещё"
 
     onVisibleChanged: if (visible) backend.refreshWallpapers()
@@ -19,6 +20,7 @@ Page {
 
     function dirOf(p) { return p.substring(0, p.lastIndexOf("/")) }
     function baseName(p) { return p.substring(p.lastIndexOf("/") + 1) }
+    function isGif(p) { return /\.gif$/i.test(p) }
 
     readonly property var folders: {
         var seen = {}, out = []
@@ -29,28 +31,52 @@ Page {
         }
         return out
     }
+    readonly property int gifCount: backend.wallpapers.filter(function(w) { return w.animated }).length
     readonly property var filtered: {
-        if (folder === "") return backend.wallpapers
-        return backend.wallpapers.filter(function(w) { return page.dirOf(w.path) === page.folder })
+        if (folder === "" && kind === "") return backend.wallpapers
+        return backend.wallpapers.filter(function(w) {
+            return (page.folder === "" || page.dirOf(w.path) === page.folder)
+                && (page.kind === "" || (page.kind === "gif") === !!w.animated)
+        })
     }
     onFolderChanged: shown = 120
+    onKindChanged: shown = 120
 
     // Image with rounded corners (plain rectangle crop on the software renderer).
+    // GIFs are shown with AnimatedImage and play while *playing* is true.
     component RoundImage: Item {
         id: ri
         property string path: ""
         property int radius: 12
         property int decode: 480
-        readonly property int status: img.status
-        Image {
+        property bool playing: true
+        readonly property bool gif: page.isGif(path)
+        readonly property int status: img.item ? img.item.status : Image.Null
+        Loader {
             id: img
             anchors.fill: parent
-            source: ri.path ? "file://" + ri.path : ""
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
-            sourceSize.width: ri.decode
             visible: !page.fx
+            sourceComponent: ri.gif ? animComp : stillComp
+        }
+        Component {
+            id: stillComp
+            Image {
+                source: ri.path ? "file://" + ri.path : ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: true
+                sourceSize.width: ri.decode
+            }
+        }
+        Component {
+            id: animComp
+            AnimatedImage {
+                source: ri.path ? "file://" + ri.path : ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: false
+                playing: ri.playing && page.visible
+            }
         }
         Rectangle {
             id: mask
@@ -184,6 +210,24 @@ Page {
             onPicked: (v) => page.folder = v
         }
 
+        ChoiceChips {
+            visible: page.gifCount > 0
+            model: ["", "still", "gif"]
+            labels: ({ "": L.t("All", "Все"), "still": L.t("Pictures", "Картинки"), "gif": "GIF (" + page.gifCount + ")" })
+            current: page.kind
+            onPicked: (v) => page.kind = v
+        }
+
+        Text {
+            visible: page.gifCount > 0 && backend.wallpaperBackend === "hyprpaper"
+            Layout.fillWidth: true
+            text: L.t("hyprpaper can't play GIFs. Install awww (sudo pacman -S awww) for animated wallpapers.",
+                      "hyprpaper не умеет GIF. Для анимированных обоев установи awww (sudo pacman -S awww).")
+            color: Style.danger
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+        }
+
         Text {
             visible: page.filtered.length === 0
             Layout.fillWidth: true
@@ -222,6 +266,22 @@ Page {
                         anchors.margins: tile.on ? 3 : 1
                         radius: 12
                         path: tile.modelData.path
+                        playing: tm.containsMouse
+                    }
+                    Rectangle { // GIF badge
+                        visible: thumb.gif
+                        anchors { top: parent.top; left: parent.left; margins: 8 }
+                        width: gifText.implicitWidth + 12; height: 20; radius: 6
+                        color: Qt.rgba(0, 0, 0, 0.6)
+                        border.color: Style.alpha(Qt.color(Style.accent), 0.6)
+                        Text {
+                            id: gifText
+                            anchors.centerIn: parent
+                            text: tm.containsMouse ? "▶ GIF" : "GIF"
+                            color: Style.text
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                        }
                     }
                     Text {
                         anchors.centerIn: parent

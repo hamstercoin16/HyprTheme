@@ -223,6 +223,10 @@ class Wallpaper(Integration):
     def available(self) -> bool:
         return bool(self.backend())
 
+    def animates(self) -> bool:
+        """Whether the daemon plays animated GIFs (awww/swww do, hyprpaper can't)."""
+        return self.backend() in ("awww", "swww")
+
     def files(self, theme: dict[str, Any]) -> list[Path]:
         if self.backend() == "hyprpaper":
             return [paths.config_home() / "hypr" / "hyprpaper.conf"]
@@ -277,6 +281,10 @@ class Wallpaper(Integration):
         b = self.backend()
         if not b:
             raise RuntimeError("no wallpaper daemon: install awww, swww or hyprpaper")
+        if Path(wp).suffix.lower() == ".gif" and not self.animates():
+            from ..i18n import tr
+            raise RuntimeError(tr("hyprpaper can't show GIFs: install awww (sudo pacman -S awww) for animated wallpapers",
+                                  "hyprpaper не умеет GIF: для анимированных обоев установи awww (sudo pacman -S awww)"))
         if b in ("awww", "swww"):
             self._ensure_daemon(b)
             ok, out = run([b, "img", wp, "--transition-type", transition or "grow",

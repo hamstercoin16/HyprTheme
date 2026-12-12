@@ -482,6 +482,10 @@ class Backend(QObject):
         return self.engine.wallpaper_backend()
 
     @Property(bool, notify=wallpapersChanged)
+    def wallpaperAnimates(self) -> bool:
+        return self.engine.wallpaper_animates()
+
+    @Property(bool, notify=wallpapersChanged)
     def wallpaperBusy(self) -> bool:
         return self._wp_busy
 

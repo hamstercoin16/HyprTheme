@@ -146,6 +146,10 @@ class Engine:
     def wallpaper_backend(self) -> str:
         return self._wallpaper_integration().backend()  # type: ignore[attr-defined]
 
+    def wallpaper_animates(self) -> bool:
+        """Whether GIF wallpapers play (awww/swww) or can't be set (hyprpaper)."""
+        return self._wallpaper_integration().animates()  # type: ignore[attr-defined]
+
     def wallpaper_dirs(self) -> list[str]:
         saved = self.state.get("wallpaper_dirs")
         return list(saved) if isinstance(saved, list) else wallpapers.default_dirs()
@@ -245,7 +249,9 @@ class Engine:
 
     def random_wallpaper(self, transition: str | None = None) -> str:
         cur = self.current_wallpaper()
-        pool = [w["path"] for w in self.list_wallpapers() if w["path"] != cur]
+        gifs_ok = self.wallpaper_animates()
+        pool = [w["path"] for w in self.list_wallpapers()
+                if w["path"] != cur and (gifs_ok or not w["animated"])]
         if not pool:
             raise EngineError(tr("no wallpapers found: add a folder with images "
                                  "(hyprtheme wallpaper dirs add <folder>)",

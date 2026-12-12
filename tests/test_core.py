@@ -338,6 +338,41 @@ class WallpaperTests(Sandbox):
         with self.assertRaises(EngineError):
             e.set_wallpaper(str(self.make("walls/readme.txt")))
 
+    def test_gifs_are_found_and_marked_animated(self):
+        from hyprtheme.core import wallpapers
+        self.make("walls/still.png")
+        self.make("walls/loop.GIF")
+        found = {Path(w["path"]).name: w["animated"] for w in wallpapers.scan([str(self.tmp / "walls")])}
+        self.assertEqual(found, {"still.png": False, "loop.GIF": True})
+
+    def test_gif_set_with_awww(self):
+        from hyprtheme.integrations import system
+        g = self.make("walls/loop.gif")
+        self.assertTrue(self.engine.wallpaper_animates())
+        with mock.patch.object(system, "run", return_value=(True, "")) as run:
+            self.assertEqual(self.engine.set_wallpaper(str(g)), "awww")
+        self.assertEqual(run.call_args[0][0][:3], ["awww", "img", str(g)])
+        self.assertEqual(self.engine.current_wallpaper(), str(g))
+
+    def test_hyprpaper_refuses_gif_and_random_skips_it(self):
+        from hyprtheme.core.engine import EngineError
+        from hyprtheme.integrations import system
+        a = self.make("walls/a.png")
+        b = self.make("walls/b.png")
+        self.make("walls/loop.gif")
+        only_hyprpaper = lambda c: f"/usr/bin/{c}" if c == "hyprpaper" else None
+        with mock.patch.object(system, "which", only_hyprpaper), \
+             mock.patch.object(system, "run", return_value=(True, "")):
+            e = self.engine
+            self.assertFalse(e.wallpaper_animates())
+            with self.assertRaises(EngineError):
+                e.set_wallpaper(str(self.tmp / "walls/loop.gif"))
+            e.set_wallpaper_dirs([str(self.tmp / "walls")])
+            e.set_wallpaper(str(a))
+            for _ in range(10):  # never the GIF
+                expected = str(b) if e.current_wallpaper() == str(a) else str(a)
+                self.assertEqual(e.random_wallpaper(), expected)
+
     def test_cli(self):
         from hyprtheme.cli import main
         self.make("walls/a.png")
@@ -353,7 +388,12 @@ class PinterestTests(Sandbox):
     def test_candidates_prefer_originals(self):
         from hyprtheme.core import wallpapers
         self.assertEqual(wallpapers.pinterest_candidates(self.THUMB),
-                         ["https://i.pinimg.com/originals/ab/cd/ef/abcdef123.jpg", self.THUMB])
+                         ["https://i.pinimg.com/originals/ab/cd/ef/abcdef123.jpg",
+                          "https://i.pinimg.com/originals/ab/cd/ef/abcdef123.gif",  # GIF pin
+                          self.THUMB])
+        gif = "https://i.pinimg.com/236x/ab/cd/ef/abcdef123.gif"
+        self.assertEqual(wallpapers.pinterest_candidates(gif),
+                         ["https://i.pinimg.com/originals/ab/cd/ef/abcdef123.gif", gif])
         orig = "https://i.pinimg.com/originals/ab/cd/ef/abcdef123.jpg"
         self.assertEqual(wallpapers.pinterest_candidates(orig), [orig])
 
@@ -382,9 +422,30 @@ class PinterestTests(Sandbox):
         self.assertEqual(p, self.tmp / "Pictures/Pinterest/abcdef123.png")
         self.assertEqual(p.read_bytes(), b"png-bytes")
         self.assertEqual(again, p)
-        self.assertEqual(len(calls), 2)  # originals failed, thumbnail used, second call cached
+        self.assertEqual(len(calls), 3)  # both originals failed, thumbnail used, second call cached
         with self.assertRaises(ValueError):
             wallpapers.download_pinterest("https://example.com/a.jpg")
+
+    def test_gif_pin_downloads_the_animation(self):
+        import io
+        import urllib.error
+        from unittest import mock
+        from hyprtheme.core import wallpapers
+
+        class Resp(io.BytesIO):
+            headers = {"Content-Type": "image/gif"}
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def fake(req, timeout=0):  # GIF pin: no .jpg original, only the .gif
+            if req.full_url.endswith("/originals/ab/cd/ef/abcdef123.gif"):
+                return Resp(b"GIF89a")
+            raise urllib.error.HTTPError(req.full_url, 404, "no", {}, None)
+
+        with mock.patch("urllib.request.urlopen", fake):
+            p = wallpapers.download_pinterest(self.THUMB)
+        self.assertEqual(p, self.tmp / "Pictures/Pinterest/abcdef123.gif")
+        self.assertTrue(wallpapers.is_animated(p))
 
     def test_ensure_wallpaper_dir(self):
         e = self.engine

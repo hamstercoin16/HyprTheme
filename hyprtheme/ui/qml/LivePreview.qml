@@ -25,6 +25,7 @@ Item {
     readonly property real areaW: width - gapsOut * 2
     readonly property real areaH: height - top0 - gapsOut
     readonly property bool wpExists: backend.fileExists(t.wallpaper.path)
+    readonly property bool wpGif: /\.gif$/i.test(t.wallpaper.path || "")
     // Shader effects (blur, masks, shadows) need a GPU scene graph. With the
     // software renderer the preview falls back to plain shapes.
     readonly property bool fx: GraphicsInfo.api !== GraphicsInfo.Software
@@ -68,11 +69,20 @@ Item {
         }
         Image {
             anchors.fill: parent
-            visible: pv.wpExists
-            source: pv.wpExists ? "file://" + pv.t.wallpaper.path : ""
+            visible: pv.wpExists && !pv.wpGif
+            source: pv.wpExists && !pv.wpGif ? "file://" + pv.t.wallpaper.path : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             sourceSize.width: 1280
+        }
+        AnimatedImage { // GIF wallpapers move in the preview too
+            anchors.fill: parent
+            visible: pv.wpExists && pv.wpGif
+            source: pv.wpExists && pv.wpGif ? "file://" + pv.t.wallpaper.path : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+            playing: visible && pv.visible
         }
     }
 

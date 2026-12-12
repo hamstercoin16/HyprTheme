@@ -22,6 +22,11 @@ ColumnLayout {
         "if(!/pinimg\\.com/.test(s))return;var r=i.getBoundingClientRect();" +
         "if(r.bottom<0||r.top>innerHeight)return;var a=r.width*r.height;" +
         "if(a>area){area=a;best=s}});" +
+        // GIF pins play as <video>; its poster names the pin's picture.
+        "document.querySelectorAll('video[poster]').forEach(function(v){var s=v.poster;" +
+        "if(!/pinimg\\.com/.test(s))return;var r=v.getBoundingClientRect();" +
+        "if(r.bottom<0||r.top>innerHeight)return;var a=r.width*r.height;" +
+        "if(a>=area){area=a;best=s}});" +
         "if(!best){var m=document.querySelector('meta[property=\"og:image\"]');if(m)best=m.content}" +
         "return best})()"
 

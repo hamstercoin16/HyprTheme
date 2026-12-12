@@ -15,6 +15,8 @@ from .. import paths
 from ..i18n import tr
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"}
+# Played as animation by awww / swww; hyprpaper can't show them.
+ANIMATED_EXT = {".gif"}
 MAX_DEPTH = 4
 MAX_IMAGES = 5000
 # Subfolders that are almost never wallpapers. Added as a root, they still scan.
@@ -48,11 +50,15 @@ def is_image(p: Path) -> bool:
     return p.suffix.lower() in IMAGE_EXT
 
 
+def is_animated(p: Path | str) -> bool:
+    return Path(p).suffix.lower() in ANIMATED_EXT
+
+
 def scan(dirs: list[str]) -> list[dict[str, Any]]:
     """Images under *dirs* (recursive, hidden folders skipped), newest first.
 
     Each entry: path, name, folder (relative to its root, "" for the root
-    itself), root, mtime.
+    itself), root, mtime, animated (a GIF).
     """
     found: dict[str, dict[str, Any]] = {}
     for root in dirs:
@@ -77,7 +83,8 @@ def scan(dirs: list[str]) -> list[dict[str, Any]]:
                     continue
                 found[key] = {"path": str(p), "name": p.name,
                               "folder": "" if depth == 0 else str(rel),
-                              "root": str(base), "mtime": mtime}
+                              "root": str(base), "mtime": mtime,
+                              "animated": is_animated(p)}
                 if len(found) >= MAX_IMAGES:
                     break
     return sorted(found.values(), key=lambda e: e["mtime"], reverse=True)
@@ -95,9 +102,17 @@ def pinterest_dir() -> Path:
 
 
 def pinterest_candidates(url: str) -> list[str]:
-    """Image URLs to try, best first: the original upload, then *url* itself."""
+    """Image URLs to try, best first: the original upload, then *url* itself.
+
+    A GIF pin shows a still .jpg thumbnail while its original is a .gif, so
+    when the original under the thumbnail's name is missing, the .gif is next.
+    """
     full = PIN_SIZE.sub(r"\1/originals/", url, count=1)
-    return [full, url] if full != url else [url]
+    if full == url:
+        return [url]
+    base, dot, ext = full.rpartition(".")
+    gif = f"{base}.gif" if dot and "/" not in ext and ext.lower() != "gif" else ""
+    return [c for c in (full, gif, url) if c]
 
 
 def _ext_for(content_type: str, url: str) -> str:
